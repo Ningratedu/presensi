@@ -3267,6 +3267,9 @@ function eventForm(ev) {
     <span class="hint" style="margin-top:-6px">Jam mulai dipakai untuk menentukan peserta yang terlambat. Semua waktu memakai WIB.</span>
     <div class="field"><label>Lokasi</label><input class="input" name="lokasi" value="${esc(e.lokasi)}" placeholder="contoh: Aula Kantor Pusat / Zoom"></div>
     <div class="field"><label>Pemateri / PIC</label><input class="input" name="pic" value="${esc(e.pic)}"></div>
+    <div class="field"><label>Daftar Peserta (opsional)</label>
+      <input class="input" type="file" id="evRoster" accept=".xlsx,.csv,.txt">
+      <span class="hint" id="evRosterInfo">Excel/CSV dengan kolom username, nama, company, departement, designation. Dipakai untuk mengetahui siapa yang tidak hadir &amp; menghitung denda. Kosongkan jika cukup target jumlah orang. <button type="button" class="btn sm" data-act="tplRoster" style="margin-left:4px">Unduh template</button></span></div>
     <div class="field"><label>Status Presensi</label><select class="select" name="status"><option value="Aktif" ${e.status === 'Aktif' ? 'selected' : ''}>Aktif (QR bisa dipakai)</option><option value="Ditutup" ${e.status === 'Ditutup' ? 'selected' : ''}>Ditutup</option></select>
       <span class="hint">Presensi hanya diterima pada rentang tanggal mulai–selesai selama status Aktif.</span></div>
     <div id="evErr"></div></div>
@@ -3275,6 +3278,13 @@ function eventForm(ev) {
   $('[name=tanggalMulai]', $('#evf')).addEventListener('input', e => {
     const m = parseDmy(e.target.value), sel = $('[name=tanggalSelesai]', $('#evf')); if (!m) return;
     const x = parseDmy(sel.value); if (!x || x < m) sel.value = fmtDate(m);
+  });
+  let rosterRows = null;
+  $('#evRoster').addEventListener('change', async e => {
+    const f = e.target.files[0], info = $('#evRosterInfo'); rosterRows = null; if (!f) return;
+    info.textContent = 'Membaca file…';
+    try { const r = await readRosterFile(f); rosterRows = r.rows; info.innerHTML = `<b style="color:var(--ok)">${fmtN(r.rows.length)} peserta terbaca</b>${r.dobel || r.kosong ? ` (${fmtN(r.dobel + r.kosong)} baris dobel/kosong dilewati)` : ''}${ev && S.fin && S.fin.rosterCount ? '. Daftar lama akan diganti.' : '.'}`; }
+    catch (err) { e.target.value = ''; info.innerHTML = `<b style="color:var(--bad)">${esc(err.message)}</b>`; }
   });
   $('#evf').onsubmit = async ev2 => {
     ev2.preventDefault();
@@ -3290,7 +3300,9 @@ function eventForm(ev) {
     const b = $('#evSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
     try {
       const r = await adm('saveEvent', { event: { ...fd, id: ev ? ev.id : '', pic: fd.pic } });
-      closeModal(); toast(ev ? 'Event diperbarui' : 'Event dibuat', 'ok');
+      let rosterMsg = '';
+      if (rosterRows) { try { const x = await adm('saveRoster', { eventId: r.id, rows: rosterRows }); rosterMsg = ` · ${fmtN(x.count)} peserta tersimpan`; } catch (e3) { toast('Event tersimpan, tapi daftar peserta gagal: ' + e3.message, 'bad'); } }
+      closeModal(); toast((ev ? 'Event diperbarui' : 'Event dibuat') + rosterMsg, 'ok');
       if (S.view === 'events') loadEvents(); else if (S.view === 'overview') loadOverview(); else if (S.view === 'detail') loadDetail(S.evId);
       if (!ev) { S.tmpEv = { id: r.id, nama: fd.nama, kategori: fd.kategori, tanggalMulai: fd.tanggalMulai, tanggalSelesai: fd.tanggalSelesai || fd.tanggalMulai, jamMulai: fd.jamMulai, jamSelesai: fd.jamSelesai, lokasi: fd.lokasi, pic: fd.pic }; await sleep(300); showQR(r.id); }
     } catch (err) { $('#evErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(err.message)}</div></div>`; b.disabled = false; b.textContent = 'Simpan'; }
@@ -3469,7 +3481,7 @@ function AttPanel(host, f0, { filters = true } = {}) {
       ${filters ? `<select class="select" data-f="eventId" style="max-width:260px"><option value="">Semua event</option>${evOpts.map(e => `<option value="${esc(e.id)}" ${e.id === st.f.eventId ? 'selected' : ''}>${esc(e.nama)} (${fmtDateShort(e.tanggalMulai)})</option>`).join('')}</select>
       <select class="select" data-f="company"><option value="">Semua company</option>${Object.keys(MASTER).sort().map(c => `<option ${c === st.f.company ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <div style="min-width:170px;max-width:190px">${dateField('', st.f.from, 'data-f="from" title="Dari tanggal"')}</div><div style="min-width:170px;max-width:190px">${dateField('', st.f.to, 'data-f="to" title="Sampai tanggal"')}</div>
-      <button class="btn primary" data-act="exportXlsx">${ic('download', 16)}Export Excel</button>` : ''}
+      <button class="btn primary" data-act="exportXlsx">${ic('download', 16)}Export Excel</button>` : `<button class="btn primary" data-act="exportXlsx">${ic('download', 16)}Export Excel</button>`}
     </div><div data-t></div><div class="pager" data-p></div>`;
   let timer;
   $$('[data-f]', host).forEach(el => el.addEventListener(el.tagName === 'INPUT' && el.type === 'text' || el.dataset.f === 'q' ? 'input' : 'change', () => {
@@ -3679,12 +3691,16 @@ function mapRoster(rows) {
   });
   return { rows: out, kosong, dobel, cols: Object.keys(map) };
 }
+async function readRosterFile(file) {
+  const rows = /\.(csv|txt)$/i.test(file.name) ? parseCsv(await file.text()) : await parseXlsx(await file.arrayBuffer());
+  const r = mapRoster(rows);
+  if (!r.rows.length) throw new Error('Tidak ada baris peserta yang valid.');
+  if (r.rows.length > 5000) throw new Error('Maksimal 5.000 peserta per event.');
+  return r;
+}
 async function importRoster(file) {
   try {
-    const rows = /\.(csv|txt)$/i.test(file.name) ? parseCsv(await file.text()) : await parseXlsx(await file.arrayBuffer());
-    const r = mapRoster(rows);
-    if (!r.rows.length) throw new Error('Tidak ada baris peserta yang valid.');
-    if (r.rows.length > 5000) throw new Error('Maksimal 5.000 peserta per event.');
+    const r = await readRosterFile(file);
     const evId = S.evId, had = S.fin && S.fin.rosterCount;
     const lbl = { username: 'Username', nama: 'Nama', company: 'Company', dept: 'Departement', jabatan: 'Designation' };
     openModal(`<div class="modal" style="max-width:760px"><div class="modal-h"><h3>Konfirmasi Daftar Peserta</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
