@@ -248,7 +248,8 @@ details.dt summary{cursor:pointer}
 .tbl .dt2{color:var(--muted);font-size:12px}
 .tbl .nm b{display:block}
 .tbl .nm span{color:var(--muted);font-size:12px}
-.tbl .acts{display:flex;gap:6px;justify-content:flex-end}
+.tbl .acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.modal code{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:0 5px;font-size:11.5px}
 .minibar{height:5px;border-radius:4px;background:var(--panel2);overflow:hidden;margin-top:5px;min-width:80px}
 .minibar i{display:block;height:100%;background:var(--s3)}
 .dmy{position:relative;display:flex;gap:6px;align-items:center}.dmy .input{flex:1;min-width:110px}.dmy-native{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -2670,7 +2671,9 @@ const ICONS = {
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
-  open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'
+  open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'
 };
 const ic = (n, s = 18) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
@@ -3210,7 +3213,7 @@ function eventTable(list, { compact } = {}) {
       <td>${katBadge(ev.kategori)}</td>
       <td><b>${fmtN(ev.unik)}</b>${ev.target ? ` <span class="muted">/ ${fmtN(ev.target)}</span>` : ' <span class="muted">peserta</span>'}${pct != null ? `<div class="minibar"><i style="width:${pct}%"></i></div>` : ''}</td>
       <td>${statePill(ev.state)}</td>
-      <td><div class="acts"><button class="btn sm" data-act="qr" data-id="${esc(ev.id)}" title="QR Code">${ic('qr', 15)}QR</button><button class="btn sm" data-act="detail" data-id="${esc(ev.id)}" title="Rekap">${ic('chart', 15)}Rekap</button></div></td></tr>`;
+      <td><div class="acts"><button class="btn sm" data-act="qr" data-id="${esc(ev.id)}" title="QR Code">${ic('qr', 15)}QR</button><button class="btn sm" data-act="detail" data-id="${esc(ev.id)}" title="Rekap">${ic('chart', 15)}Rekap</button><button class="btn sm" data-act="blast" data-id="${esc(ev.id)}" title="Blast Undangan">${ic('mail', 15)}Undangan</button><button class="btn sm" data-act="sendQR" data-id="${esc(ev.id)}" title="Kirim QR Presensi">${ic('send', 15)}Kirim QR</button></div></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -3244,6 +3247,7 @@ function drawEvTable() {
       <td><b>${fmtN(ev.unik)}</b>${ev.target ? ` <span class="muted">/ ${fmtN(ev.target)}</span>` : ' <span class="muted">peserta</span>'}${pct != null ? `<div class="minibar"><i style="width:${pct}%"></i></div>` : ''}</td><td>${statePill(ev.state)}</td>
       <td><div class="acts">
         <button class="btn sm" data-act="qr" data-id="${esc(ev.id)}">${ic('qr', 15)}QR</button>
+        <button class="btn sm" data-act="blast" data-id="${esc(ev.id)}" title="Blast Undangan">${ic('mail', 15)}Undangan</button><button class="btn sm" data-act="sendQR" data-id="${esc(ev.id)}" title="Kirim QR Presensi">${ic('send', 15)}Kirim QR</button>
         <button class="btn sm" data-act="detail" data-id="${esc(ev.id)}">${ic('chart', 15)}Rekap</button>
         <button class="btn sm icon" data-act="toggleStatus" data-id="${esc(ev.id)}" title="${ev.status === 'Aktif' ? 'Tutup presensi' : 'Buka presensi'}">${ic(ev.status === 'Aktif' ? 'lock' : 'unlock', 15)}</button>
         <button class="btn sm icon" data-act="editEvent" data-id="${esc(ev.id)}" title="Edit">${ic('edit', 15)}</button>
@@ -3269,7 +3273,7 @@ function eventForm(ev) {
     <div class="field"><label>Pemateri / PIC</label><input class="input" name="pic" value="${esc(e.pic)}"></div>
     <div class="field"><label>Daftar Peserta (opsional)</label>
       <input class="input" type="file" id="evRoster" accept=".xlsx,.csv,.txt">
-      <span class="hint" id="evRosterInfo">Excel/CSV dengan kolom username, nama, company, departement, designation. Dipakai untuk mengetahui siapa yang tidak hadir &amp; menghitung denda. Kosongkan jika cukup target jumlah orang. <button type="button" class="btn sm" data-act="tplRoster" style="margin-left:4px">Unduh template</button></span></div>
+      <span class="hint" id="evRosterInfo">Excel/CSV dengan kolom username, nama, company, departement, designation (opsional: no_hp, email untuk blast undangan &amp; kirim QR). Dipakai untuk mengetahui siapa yang tidak hadir &amp; menghitung denda. Kosongkan jika cukup target jumlah orang. <button type="button" class="btn sm" data-act="tplRoster" style="margin-left:4px">Unduh template</button></span></div>
     <div class="field"><label>Status Presensi</label><select class="select" name="status"><option value="Aktif" ${e.status === 'Aktif' ? 'selected' : ''}>Aktif (QR bisa dipakai)</option><option value="Ditutup" ${e.status === 'Ditutup' ? 'selected' : ''}>Ditutup</option></select>
       <span class="hint">Presensi hanya diterima pada rentang tanggal mulai–selesai selama status Aktif.</span></div>
     <div id="evErr"></div></div>
@@ -3443,6 +3447,8 @@ async function loadDetail(id) {
   <div class="page-head"><div style="min-width:0"><button class="btn sm" data-act="nav" data-v="events" style="margin-bottom:10px">${ic('back', 15)}Semua event</button>
     <h1>${esc(ev.nama)}</h1><p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${katBadge(ev.kategori)}${statePill(ev.state)}<span>${fmtRange(ev.tanggalMulai, ev.tanggalSelesai)}${ev.jamMulai ? ' · ' + fmtJam(ev.jamMulai, ev.jamSelesai) : ''}${ev.lokasi ? ' · ' + esc(ev.lokasi) : ''}</span></p></div>
     <div class="head-actions"><button class="btn" data-act="qr" data-id="${esc(ev.id)}">${ic('qr', 16)}QR</button>
+      <button class="btn" data-act="blast" data-id="${esc(ev.id)}">${ic('mail', 16)}Blast Undangan</button>
+      <button class="btn" data-act="sendQR" data-id="${esc(ev.id)}">${ic('send', 16)}Kirim QR</button>
       <button class="btn" data-act="toggleStatus" data-id="${esc(ev.id)}">${ic(opened ? 'lock' : 'unlock', 16)}${opened ? 'Tutup Presensi' : 'Buka Presensi'}</button>
       <button class="btn" data-act="editEvent" data-id="${esc(ev.id)}">${ic('edit', 16)}Edit</button>
       <button class="btn primary" data-act="exportXlsx">${ic('download', 16)}Export Excel</button></div></div>
@@ -3671,7 +3677,7 @@ function parseCsv(text) {
   if (cur || row.length) { row.push(cur.trim()); rows.push(row); }
   return rows;
 }
-const HDR = { username: ['username', 'user', 'userid', 'nik', 'id'], nama: ['nama', 'namalengkap', 'name', 'fullname'], company: ['company', 'perusahaan', 'pt'], dept: ['departement', 'department', 'departemen', 'dept', 'divisi'], jabatan: ['designation', 'jabatan', 'posisi', 'position'] };
+const HDR = { username: ['username', 'user', 'userid', 'nik', 'id'], nama: ['nama', 'namalengkap', 'name', 'fullname'], company: ['company', 'perusahaan', 'pt'], dept: ['departement', 'department', 'departemen', 'dept', 'divisi'], jabatan: ['designation', 'jabatan', 'posisi', 'position'], hp: ['hp', 'nohp', 'nomorhp', 'nohandphone', 'handphone', 'whatsapp', 'wa', 'nowa', 'nomorwa', 'phone', 'telepon', 'telp', 'notelp', 'nomortelepon', 'mobile'], email: ['email', 'mail', 'emailaddress', 'surel'] };
 function mapRoster(rows) {
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   let hi = -1, map = {};
@@ -3687,7 +3693,7 @@ function mapRoster(rows) {
     const u = g('username').toLowerCase().replace(/\s+/g, '');
     if (!u) { kosong++; return; }
     if (seen.has(u)) { dobel++; return; }
-    seen.add(u); out.push({ username: u, nama: g('nama'), company: g('company'), dept: g('dept'), jabatan: g('jabatan') });
+    seen.add(u); out.push({ username: u, nama: g('nama'), company: g('company'), dept: g('dept'), jabatan: g('jabatan'), hp: normHp(g('hp')), email: validEmail(g('email')) ? g('email').toLowerCase() : '' });
   });
   return { rows: out, kosong, dobel, cols: Object.keys(map) };
 }
@@ -3702,17 +3708,17 @@ async function importRoster(file) {
   try {
     const r = await readRosterFile(file);
     const evId = S.evId, had = S.fin && S.fin.rosterCount;
-    const lbl = { username: 'Username', nama: 'Nama', company: 'Company', dept: 'Departement', jabatan: 'Designation' };
+    const lbl = { username: 'Username', nama: 'Nama', company: 'Company', dept: 'Departement', jabatan: 'Designation', hp: 'No HP', email: 'Email' };
     openModal(`<div class="modal" style="max-width:760px"><div class="modal-h"><h3>Konfirmasi Daftar Peserta</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
       <div class="modal-b"><p><b>${fmtN(r.rows.length)}</b> peserta terbaca dari <b>${esc(file.name)}</b>. Kolom terdeteksi: ${r.cols.map(c => lbl[c]).join(', ')}.</p>
       ${r.kosong || r.dobel ? `<div class="banner warn">${ic('alert')}<div>${r.kosong ? fmtN(r.kosong) + ' baris tanpa username dilewati. ' : ''}${r.dobel ? fmtN(r.dobel) + ' username dobel dilewati.' : ''}</div></div>` : ''}
       ${had ? `<div class="banner warn">${ic('alert')}<div>Daftar peserta lama (${fmtN(had)} orang) akan <b>diganti</b>.</div></div>` : ''}
-      <div class="pop-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Company</th><th>Departement</th><th>Designation</th></tr></thead><tbody>${r.rows.slice(0, 8).map(x => `<tr><td>${esc(x.username)}</td><td>${esc(x.nama)}</td><td>${esc(x.company)}</td><td>${esc(x.dept)}</td><td>${esc(x.jabatan)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="pop-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Company</th><th>Departement</th><th>Designation</th><th>No HP</th><th>Email</th></tr></thead><tbody>${r.rows.slice(0, 8).map(x => `<tr><td>${esc(x.username)}</td><td>${esc(x.nama)}</td><td>${esc(x.company)}</td><td>${esc(x.dept)}</td><td>${esc(x.jabatan)}</td><td>${x.hp ? '+' + esc(x.hp) : ''}</td><td>${esc(x.email)}</td></tr>`).join('')}</tbody></table></div>
       ${r.rows.length > 8 ? `<p class="hint">…dan ${fmtN(r.rows.length - 8)} lainnya</p>` : ''}<div id="rsErr"></div></div>
       <div class="modal-f"><button class="btn" data-act="closeModal">Batal</button><button class="btn primary" id="rsOk">Simpan Daftar Peserta</button></div></div>`);
     $('#rsOk').onclick = async () => {
       const b = $('#rsOk'); b.disabled = true; b.innerHTML = '<span class="spin"></span> Menyimpan…';
-      try { const x = await adm('saveRoster', { eventId: evId, rows: r.rows }); closeModal(); toast(`${fmtN(x.count)} peserta tersimpan`, 'ok'); loadFines(evId); }
+      try { const x = await adm('saveRoster', { eventId: evId, rows: r.rows }); closeModal(); toast(`${fmtN(x.count)} peserta tersimpan`, 'ok'); loadFines(evId); const bp = S.blastPending; S.blastPending = null; if (bp && bp.id === evId) blastModal(bp.mode, bp.id); }
       catch (err) { $('#rsErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(err.message)}</div></div>`; b.disabled = false; b.textContent = 'Simpan Daftar Peserta'; }
     };
   } catch (err) { toast(err.message, 'bad'); }
@@ -3813,7 +3819,7 @@ function exportFines() {
   toast('Rekap denda diekspor ke Excel', 'ok');
 }
 function tplRoster() {
-  saveBlob(xlsxBook([{ name: 'Peserta', head: ['username', 'nama', 'company', 'departement', 'designation'], rows: [['budi.santoso', 'Budi Santoso', 'PT Raja Sukses Propertindo', 'Human Resource', 'HR Staff'], ['siti.aminah', 'Siti Aminah', 'PT Raja Sukses Propertindo', 'Finance', 'Finance Staff']], widths: [22, 30, 34, 30, 32], money: [] }]), 'template-daftar-peserta.xlsx');
+  saveBlob(xlsxBook([{ name: 'Peserta', head: ['username', 'nama', 'company', 'departement', 'designation', 'no_hp', 'email'], rows: [['budi.santoso', 'Budi Santoso', 'PT Raja Sukses Propertindo', 'Human Resource', 'HR Staff', '081234567890', 'budi@contoh.com'], ['siti.aminah', 'Siti Aminah', 'PT Raja Sukses Propertindo', 'Finance', 'Finance Staff', '+62 812-3456-7891', 'siti@contoh.com']], widths: [22, 30, 34, 30, 32, 18, 30], money: [] }]), 'template-daftar-peserta.xlsx');
 }
 function xlsxBook(sheets) {
   const X = v => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -3931,6 +3937,124 @@ async function showKpi(key) {
   } catch (e) { put(`<div class="banner bad">${ic('alert')}<div>${esc(e.message || 'Gagal memuat rincian')}</div></div>`); }
 }
 
+/* =====================================================================
+   ADMIN — Blast Undangan & Kirim QR Presensi
+   Kirim lewat WhatsApp (wa.me) / Email (mailto) langsung dari perangkat admin.
+   Kontak (no_hp, email) diambil dari Daftar Peserta event (kolom no_hp & email saat upload peserta).
+   ===================================================================== */
+const BLAST_TPL = {
+  undangan: {
+    title: 'Blast Undangan', ic: 'mail', subject: 'Undangan: {agenda}',
+    text: 'Halo {nama},\n\nKamu diundang untuk hadir di:\n*{agenda}*\nTanggal : {tanggal}\nWaktu   : {jam}\nTempat  : {lokasi}\nPemateri: {pemateri}\n\nMohon hadir tepat waktu dan jangan lupa presensi saat acara dimulai.\n\nTerima kasih.'
+  },
+  qr: {
+    title: 'Kirim QR Presensi', ic: 'send', subject: 'Link presensi: {agenda}',
+    text: 'Halo {nama},\n\nBerikut link presensi untuk *{agenda}* ({tanggal}, {jam}):\n{link}\n\nBuka link (atau scan QR yang dibagikan), isi data diri, lalu kirim.\n\nTerima kasih.\n{pic}'
+  }
+};
+function normHp(v) {
+  let d = String(v || '').replace(/[^\d]/g, ''); if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d;
+  return d.length >= 9 && d.length <= 15 ? d : '';
+}
+const validEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+
+const blastEv = () => S.blast.ev || findEv(S.blast.id) || { id: S.blast.id, nama: S.blast.id };
+const blastKey = c => c.hp || c.email || c.nama;
+function blastFill(t, ev, c) {
+  if (!ev.pic) t = String(t).split('\n').filter(l => !/\{(pemateri|pic)\}/.test(l)).join('\n');   // tanpa pemateri → baris pemateri dihapus
+  const v = {
+    nama: (c && c.nama) || 'Bapak/Ibu', agenda: ev.nama || '', tanggal: fmtRange(ev.tanggalMulai, ev.tanggalSelesai),
+    jam: ev.jamMulai ? fmtJam(ev.jamMulai, ev.jamSelesai) : '-', lokasi: ev.lokasi || '-', link: eventLink(ev.id), pic: ev.pic || '', pemateri: ev.pic || ''
+  };
+  return String(t).replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m).trim();
+}
+const blastMsg = c => blastFill(S.blast.msg, blastEv(), c);
+const blastSubj = c => blastFill(BLAST_TPL[S.blast.mode].subject, blastEv(), c);
+function blastSent() { const k = S.blast.mode + ':' + S.blast.id; S.blastSent = S.blastSent || {}; return S.blastSent[k] || (S.blastSent[k] = new Set()); }
+const waUrl = (hp, text) => `https://wa.me/${hp}?text=${encodeURIComponent(text)}`;
+
+async function blastModal(mode, id) {
+  const T = BLAST_TPL[mode]; S.blast = { mode, id, q: '', msg: T.text, ev: null, rosterCount: 0, loading: true }; S.contacts = [];
+  const warn = mode === 'qr' ? baseWarn(publicBase()) : '';
+  openModal(`<div class="modal" style="max-width:960px"><div class="modal-h"><h3>${ic(T.ic, 18)} ${T.title}</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+    <div class="modal-b">
+      <p style="margin:0" id="blHead"></p>
+      ${warn ? `<div class="banner ${/^Pastikan/.test(warn) ? 'warn' : 'bad'}">${ic('alert', 16)}<div>${esc(warn)} Link yang dikirim ke peserta harus alamat publik. Atur di menu <b>QR</b> &rarr; Alamat halaman presensi.</div></div>` : ''}
+      <div class="field"><label>Penerima (dari Daftar Peserta event)</label>
+        <div class="head-actions"><span class="hint" id="blStat"></span><button class="btn sm" data-act="blRoster">${ic('upload', 15)}Upload / Ganti Daftar Peserta</button><button class="btn sm" data-act="tplRoster">${ic('download', 15)}Template</button></div>
+        <div id="blWarn"></div></div>
+      <div class="field"><label for="blMsg">Isi pesan</label><textarea class="input" id="blMsg" rows="9">${esc(S.blast.msg)}</textarea>
+        <span class="hint">Variabel: <code>{nama}</code> <code>{agenda}</code> <code>{tanggal}</code> <code>{jam}</code> <code>{lokasi}</code> <code>{pemateri}</code> <code>{link}</code>. Di WhatsApp, *teks* jadi tebal.</span></div>
+      <div class="field"><label>Pratinjau</label><div id="blPrev" style="white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;font-size:13px;max-height:200px;overflow:auto"></div></div>
+      <div class="head-actions">
+        <button class="btn primary" data-act="blWaNext" id="blWaNext">${ic('send', 16)}Mulai Blast WhatsApp</button>
+        <button class="btn" data-act="blMailAll">${ic('mail', 16)}Email Semua (BCC)</button>
+        ${mode === 'qr' ? `<button class="btn" data-act="blShareQR">${ic('qr', 16)}Bagikan Gambar QR</button><button class="btn" data-act="dlSlide" data-id="${esc(id)}">${ic('download', 16)}Unduh Slide QR</button>` : ''}
+        <button class="btn" data-act="blCopy">${ic('copy', 16)}Salin Pesan</button>
+        <button class="btn sm" data-act="blReset">Reset Status</button></div>
+      <p class="hint" style="margin:0">Blast WhatsApp membuka chat satu per satu: klik <b>Kirim</b> di WhatsApp, lalu kembali ke sini dan klik tombol lagi untuk penerima berikutnya (browser tidak mengizinkan kirim otomatis massal).${mode === 'qr' ? ' Gambar QR tidak bisa dilampirkan otomatis lewat link, jadi pakai <b>Bagikan Gambar QR</b> (HP) atau unduh lalu lampirkan manual.' : ''}</p>
+      <div class="toolbar" style="margin:0"><input class="input grow" id="blQ" placeholder="Cari nama / no HP / email…"></div>
+      <div id="blTbl"><div class="skel" style="height:120px"></div></div></div></div>`);
+  $('#blMsg').oninput = e => { S.blast.msg = e.target.value; blastDraw(true); };
+  $('#blQ').oninput = e => { S.blast.q = e.target.value; blastDraw(); };
+  blastDraw();
+  try {
+    const r = await adm('eventFines', { id });
+    if (!S.blast || S.blast.id !== id || S.blast.mode !== mode) return;
+    S.blast.ev = r.event; S.blast.rosterCount = r.rosterCount;
+    S.contacts = r.persons.filter(p => p.inRoster && (p.hp || p.email)).map(p => ({ username: p.username, nama: p.nama, hp: normHp(p.hp), email: validEmail(p.email || '') ? p.email : '' })).filter(c => c.hp || c.email);
+  } catch (e) { toast(e.message, 'bad'); }
+  if (S.blast) { S.blast.loading = false; blastDraw(); }
+}
+function blastDraw(onlyPrev) {
+  if (!S.blast || !$('#blMsg')) return;
+  const cs = S.contacts || [], first = cs[0], ev = blastEv();
+  $('#blHead').innerHTML = `<b>${esc(ev.nama)}</b><br><span class="muted">${ev.tanggalMulai ? fmtRange(ev.tanggalMulai, ev.tanggalSelesai) : ''}${ev.jamMulai ? ' · ' + fmtJam(ev.jamMulai, ev.jamSelesai) : ''}${ev.lokasi ? ' · ' + esc(ev.lokasi) : ''}</span>`;
+  $('#blPrev').textContent = blastMsg(first || { nama: 'Budi Santoso' });
+  if (onlyPrev) return;
+  const sent = blastSent(), nWa = cs.filter(c => c.hp).length, nEm = cs.filter(c => c.email).length;
+  const doneWa = cs.filter(c => c.hp && sent.has('wa:' + blastKey(c))).length, left = nWa - doneWa;
+  $('#blStat').innerHTML = S.blast.loading ? 'Memuat daftar peserta…' : cs.length ? `<b>${fmtN(cs.length)}</b> kontak · ${fmtN(nWa)} WhatsApp · ${fmtN(nEm)} email · terkirim WA ${fmtN(doneWa)}/${fmtN(nWa)}` : '0 kontak';
+  $('#blWarn').innerHTML = S.blast.loading || cs.length ? '' : `<div class="banner warn">${ic('alert', 16)}<div>${S.blast.rosterCount ? `Daftar peserta (${fmtN(S.blast.rosterCount)} orang) belum punya no HP / email.` : 'Daftar peserta event ini belum diupload.'} Upload Excel/CSV daftar peserta dengan kolom tambahan <code>no_hp</code> dan <code>email</code>.</div></div>`;
+  const b = $('#blWaNext'); b.disabled = !nWa;
+  b.innerHTML = `${ic('send', 16)}${doneWa ? (left ? `Kirim Berikutnya (${fmtN(left)} lagi)` : 'Semua Terkirim') : 'Mulai Blast WhatsApp'}`;
+  const q = (S.blast.q || '').toLowerCase(), rows = cs.map((c, i) => ({ c, i })).filter(({ c }) => !q || (c.nama + ' ' + c.username + ' ' + c.hp + ' ' + c.email).toLowerCase().includes(q));
+  if (!rows.length) return $('#blTbl').innerHTML = `<div class="empty">${cs.length ? 'Tidak ada kontak yang cocok.' : 'Belum ada kontak. Upload daftar peserta yang berisi kolom no_hp / email.'}</div>`;
+  const lim = 200;
+  $('#blTbl').innerHTML = `<div class="pop-wrap"><table class="tbl"><thead><tr><th>Nama</th><th>No HP</th><th>Email</th><th>Status</th><th></th></tr></thead><tbody>${rows.slice(0, lim).map(({ c, i }) => {
+    const k = blastKey(c), w = sent.has('wa:' + k), m = sent.has('em:' + k);
+    return `<tr><td><b>${esc(c.nama || '—')}</b>${c.username ? `<span class="dt2" style="display:block">${esc(c.username)}</span>` : ''}</td><td>${c.hp ? '+' + esc(c.hp) : '<span class="muted">—</span>'}</td><td>${c.email ? esc(c.email) : '<span class="muted">—</span>'}</td>
+      <td>${w ? '<span class="pill open">WA</span> ' : ''}${m ? '<span class="pill open">Email</span>' : ''}${!w && !m ? '<span class="muted">Belum</span>' : ''}</td>
+      <td><div class="acts">${c.hp ? `<button class="btn sm" data-act="blWaOne" data-i="${i}">WA</button>` : ''}${c.email ? `<button class="btn sm" data-act="blMailOne" data-i="${i}">Email</button>` : ''}</div></td></tr>`;
+  }).join('')}</tbody></table></div>${rows.length > lim ? `<p class="hint">Menampilkan ${lim} dari ${fmtN(rows.length)} (pakai pencarian untuk menyaring).</p>` : ''}`;
+}
+function blastWa(c) {
+  const sent = blastSent(); sent.add('wa:' + blastKey(c));
+  window.open(waUrl(c.hp, blastMsg(c)), '_blank', 'noopener'); blastDraw();
+}
+function blastMailOne(c) {
+  blastSent().add('em:' + blastKey(c));
+  location.href = `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(blastSubj(c))}&body=${encodeURIComponent(blastMsg(c))}`; blastDraw();
+}
+function blastMailAll() {
+  const list = (S.contacts || []).filter(c => c.email);
+  if (!list.length) return toast('Belum ada email penerima', 'bad');
+  if (list.length > 80) return toast('Terlalu banyak untuk BCC (maks 80). Kirim per orang lewat tombol Email di tabel, atau pakai mail merge.', 'bad');
+  const s = blastSent(); list.forEach(c => s.add('em:' + blastKey(c)));
+  location.href = `mailto:?bcc=${list.map(c => encodeURIComponent(c.email)).join(',')}&subject=${encodeURIComponent(blastSubj(null))}&body=${encodeURIComponent(blastMsg(null))}`;
+  blastDraw();
+}
+async function blastShareQR() {
+  const ev = blastEv();
+  try {
+    const cv = await slideCanvas(ev), blob = await new Promise(r => cv.toBlob(r, 'image/png')), f = new File([blob], slideName(ev), { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], text: blastMsg(null) }); } catch (e) {} }
+    else { dlSlide(ev.id); toast('Perangkat tidak mendukung bagikan gambar. Slide QR diunduh, lampirkan manual ke pesan.', ''); }
+  } catch (e) { toast('Gagal menyiapkan gambar QR', 'bad'); }
+}
+
 const ACTIONS = {
   theme: () => toggleTheme(),
   closeModal: () => closeModal(),
@@ -3959,6 +4083,19 @@ const ACTIONS = {
   newEvent: () => eventForm(null),
   editEvent: d => { const ev = findEv(d.id) || (S.sum && S.sum.event); eventForm(ev); },
   qr: d => showQR(d.id),
+  blast: d => blastModal('undangan', d.id),
+  sendQR: d => blastModal('qr', d.id),
+  blRoster: () => { S.evId = S.blast.id; S.blastPending = { mode: S.blast.mode, id: S.blast.id }; ACTIONS.uploadRoster(); },
+  blWaNext: () => {
+    const s = blastSent(), c = (S.contacts || []).find(x => x.hp && !s.has('wa:' + blastKey(x)));
+    if (!c) return toast('Semua penerima WhatsApp sudah diproses', 'ok'); blastWa(c);
+  },
+  blWaOne: d => blastWa(S.contacts[+d.i]),
+  blMailOne: d => blastMailOne(S.contacts[+d.i]),
+  blMailAll: () => blastMailAll(),
+  blShareQR: () => blastShareQR(),
+  blCopy: () => { const t = blastMsg(null); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Pesan disalin', 'ok'), () => toast('Gagal menyalin', 'bad')); },
+  blReset: () => { blastSent().clear(); blastDraw(); toast('Status pengiriman direset', 'ok'); },
   dlQR: d => dlQR(d.id),
   pickDate: (d, b) => { const n = b.parentElement.querySelector('.dmy-native'), iso = parseDmy(b.parentElement.querySelector('[data-dmy]').value); n.value = iso || ''; try { n.showPicker(); } catch (e) { n.focus(); n.click(); } },
   dlSlide: d => dlSlide(d.id),
