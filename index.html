@@ -20,13 +20,15 @@ const CONFIG = {
   BRAND: 'Trusmi Group',
   // Ketentuan event yang tampil di halaman peserta. Ubah teksnya di sini; kosongkan [] untuk menyembunyikan.
   RULES: [
-    { point: 'Hadir/Join tepat waktu', fasil: 'Memastikan semua peserta sudah hadir', peserta: ['Paling lambat hadir 5 menit sebelum waktu mulai', 'Terlambat denda Rp 100.000', 'Tidak hadir tanpa keterangan denda Rp 200.000'] },
+    { point: 'Hadir/Join tepat waktu', fasil: 'Memastikan semua peserta sudah hadir', peserta: ['Paling lambat hadir 5 menit sebelum waktu mulai', 'Terlambat denda {DENDA_TELAT}', 'Tidak hadir tanpa keterangan denda {DENDA_ABSEN}'] },
     { point: 'Bagi agenda Online, atau agenda Offline namun yang mengikuti lewat Online: gunakan nama dan dept pada akun Zoom', fasil: 'Memastikan peserta mengetahui ketentuan yang berlaku (rules)', peserta: ['Rename nama dengan format Nama_Dept'] },
     { point: 'Mute microphone saat tidak berbicara untuk menghindari gangguan suara', fasil: 'Memastikan peserta mengetahui ketentuan yang berlaku (rules)', peserta: [] },
     { point: 'Aktifkan kamera, kecuali ada kendala teknis, untuk menjaga interaksi dan kehadiran aktif', fasil: 'Memastikan peserta mengetahui ketentuan yang berlaku (rules)', peserta: ['Apabila ada kendala teknis (low bandwidth/connection unstable), silakan info dengan mengirimkan evidence kepada moderator', 'Apabila kamera nonaktif tanpa pemberitahuan maka denda Rp 50.000'] }
   ],
   JENIS_KEHADIRAN: ['Offline', 'Online'],             // opsi dropdown "Jenis Kehadiran"
   KATEGORI: ['Training', 'Sosialisasi', 'Workshop', 'Meeting', 'Townhall', 'Lainnya'],
+  DENDA_TELAT: 100000,                                // default denda terlambat (Rp), bisa diubah per event
+  DENDA_ABSEN: 200000,                                // default denda tidak hadir (Rp)
   AUTO_REFRESH_MS: 30000                              // refresh dashboard admin otomatis
 };
 
@@ -289,6 +291,14 @@ details.dt summary{cursor:pointer}
   .topbar,.content{padding-left:14px;padding-right:14px}
 }
 @media (max-width:560px){.kpis,.kpis.k5{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}.kpi .val{font-size:23px}}
+.startbox{text-align:center;padding:26px 18px}.startbox h2{margin:0 0 6px;font-size:19px}.startbox p{margin:0 0 16px}
+.agree{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer;line-height:1.4}.agree input{width:20px;height:20px;margin-top:1px;accent-color:var(--primary);flex:none}
+.modal-h h3{display:flex;align-items:center;gap:8px}
+.fine-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.fine-sum>div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.fine-sum small{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}.fine-sum b{font-size:20px;font-variant-numeric:tabular-nums}
+.fine-sum>div:first-child{border-color:var(--primary)}.fine-sum>div:first-child b{color:var(--primary)}
+.fine-act{display:flex;gap:8px;flex-wrap:wrap}.sub-h{margin:20px 0 8px;font-size:14px}
+@media(max-width:700px){.fine-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #present{position:fixed;inset:0;background:#000;z-index:500;display:flex;align-items:center;justify-content:center;cursor:pointer}
 #present img{max-width:100vw;max-height:100vh;object-fit:contain}
 #present .btn{position:absolute;top:14px;right:14px;opacity:.55}
@@ -2637,6 +2647,7 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
   qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h3M20 17v4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
@@ -2802,14 +2813,9 @@ function pubShell(inner) {
     <p class="foot">© ${new Date().getFullYear()} ${esc(CONFIG.BRAND)}</p>
   </div></div>`;
 }
-const rulesCard = () => !(CONFIG.RULES && CONFIG.RULES.length) ? '' : `<section class="rules" aria-labelledby="rulesH">
-  <div class="rules-h">${ic('alert', 18)}<h2 id="rulesH">Ketentuan Event (Rules)</h2></div>
-  <p class="rules-warn">Hadir paling lambat <b>5 menit sebelum waktu mulai</b>. Terlambat dikenakan denda <b>Rp 100.000</b>, tidak hadir tanpa keterangan <b>Rp 200.000</b>.</p>
-  <details class="rules-d"><summary>Lihat semua ketentuan</summary>
-  <ol class="rules-l">${CONFIG.RULES.map(r => `<li><b>${esc(r.point)}</b>${r.peserta && r.peserta.length ? `<span class="rl">Peserta</span><ul>${r.peserta.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${r.fasil ? `<span class="rl">Fasilitator</span><span>${esc(r.fasil)}</span>` : ''}</li>`).join('')}</ol></details>
-</section>`;
 const noApiBanner = () => apiReady() ? '' : `<div class="banner warn">${ic('alert')}<div><b>Backend belum terhubung.</b><br>Isi <code>CONFIG.API_URL</code> di index.html dengan URL Web App Apps Script.</div></div>`;
 
+let PUB = null;
 async function getEvent(id) {
   const pre = window.__pre; window.__pre = null;
   if (pre && pre.id === id) { try { const j = await pre.p; if (j && j.ok) return j; } catch (e) {} }
@@ -2836,7 +2842,7 @@ async function renderPublic(id) {
     const msg = { upcoming: 'Presensi belum dibuka. Event ini belum dimulai.', ended: 'Presensi sudah berakhir. Event ini sudah selesai.', closed: 'Presensi untuk event ini sudah ditutup oleh admin.' }[ev.state];
     return $('#pubBody').innerHTML = head + `<div class="card result" style="margin-top:16px"><div class="tick info">${ic('clock', 40)}</div><h2>Presensi tidak tersedia</h2><p class="muted">${msg}</p></div>`;
   }
-  $('#pubBody').innerHTML = head + rulesCard() + `<div class="card" style="margin-top:16px"><form class="form" id="pf" novalidate>
+  const formCard = `<div class="card" style="margin-top:16px" id="formCard"><form class="form" id="pf" novalidate>
       <div class="field"><label for="f_username">Username</label><input class="input" id="f_username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="contoh: budi.santoso"><span class="err"></span></div>
       <div class="field"><label for="f_nama">Nama Lengkap</label><input class="input" id="f_nama" autocomplete="name" placeholder="Nama sesuai data karyawan"><span class="err"></span></div>
       <div class="field"><label for="f_company">Company</label><select class="select" id="f_company"></select><span class="err"></span></div>
@@ -2851,7 +2857,8 @@ async function renderPublic(id) {
       <button class="btn primary big-btn" type="submit" id="submitBtn">Presensi Sekarang</button>
       <p class="hint" style="text-align:center">Presensi tercatat atas nama kamu pada ${fmtDateLong(jktToday())}.</p>
     </form></div>`;
-  initForm(ev);
+  PUB = { ev, formCard };
+  $('#pubBody').innerHTML = head + startBox(ev);
 }
 
 function fillSelect(sel, items, ph, extra) {
@@ -3255,6 +3262,8 @@ function eventForm(ev) {
       <div class="field"><label>Tanggal Selesai (DD-MM-YYYY)</label>${dateField('tanggalSelesai', e.tanggalSelesai)}</div></div>
     <div class="two"><div class="field"><label>Jam Mulai (WIB, 24 jam)</label>${timeField('jamMulai', e.jamMulai)}</div>
       <div class="field"><label>Jam Selesai (WIB, 24 jam)</label>${timeField('jamSelesai', e.jamSelesai)}</div></div>
+    <div class="two"><div class="field"><label>Denda Terlambat (Rp)</label><input class="input" name="dendaTelat" type="number" min="0" step="1" value="${esc(e.dendaTelat ?? CONFIG.DENDA_TELAT)}"></div>
+      <div class="field"><label>Denda Tidak Hadir (Rp)</label><input class="input" name="dendaAbsen" type="number" min="0" step="1" value="${esc(e.dendaAbsen ?? CONFIG.DENDA_ABSEN)}"></div></div>
     <span class="hint" style="margin-top:-6px">Jam mulai dipakai untuk menentukan peserta yang terlambat. Semua waktu memakai WIB.</span>
     <div class="field"><label>Lokasi</label><input class="input" name="lokasi" value="${esc(e.lokasi)}" placeholder="contoh: Aula Kantor Pusat / Zoom"></div>
     <div class="field"><label>Pemateri / PIC</label><input class="input" name="pic" value="${esc(e.pic)}"></div>
@@ -3441,11 +3450,12 @@ async function loadDetail(id) {
     <div class="card"><div class="card-h"><h3>Top Departement</h3></div>${hbars(r.dept, { sub: true })}</div>
     <div class="card"><div class="card-h"><h3>Top Jabatan</h3></div>${hbars(r.jabatan)}</div>
   </div>
-  <div class="card"><div class="card-h"><h3>Daftar Peserta</h3></div><div id="attHost"></div></div>`;
+  <div class="card" id="fineCard"><div class="card-h"><h3>Rekap Denda &amp; Daftar Peserta</h3></div><div id="fineHost"></div></div>
+  <div class="card"><div class="card-h"><h3>Detail Presensi</h3></div><div id="attHost"></div></div>`;
   const draw = () => { barChart($('#hourChart'), hourPts, { label: 'Presensi per jam' }); const dc = $('#dayChart'); if (dc) barChart(dc, r.byDay.map(x => ({ x: fmtDateShort(x.d), t: fmtDateLong(x.d), v: x.n })), { label: 'Presensi per hari' }); };
   draw(); S.redraw.push(draw);
   S.att = AttPanel($('#attHost'), { eventId: id }, { filters: false });
-  S.att.load();
+  S.att.load(); S.finQ = { q: '', f: '', all: false }; loadFines(id);
 }
 
 /* =====================================================================
@@ -3476,8 +3486,8 @@ function AttPanel(host, f0, { filters = true } = {}) {
   function draw() {
     const d = st.data, t = $('[data-t]', host); t.classList.remove('loading');
     if (!d.rows.length) { t.innerHTML = `<div class="empty">Belum ada data presensi${st.f.q || st.f.company || st.f.from || st.f.to ? ' yang cocok dengan filter' : ''}.</div>`; $('[data-p]', host).innerHTML = ''; return; }
-    t.innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1420px"><thead><tr><th>Start Event (WIB)</th><th>Present Time (WIB)</th><th>Username</th><th>Nama Lengkap</th><th>Company</th><th>Departement</th><th>Jabatan</th><th>Jenis</th><th>Status</th><th>Alasan Terlambat</th>${filters ? '<th>Agenda</th>' : ''}<th></th></tr></thead><tbody>${d.rows.map(r => `<tr>
-      <td style="white-space:nowrap;font-variant-numeric:tabular-nums">${r.mulai ? fmtDate(r.mulai.slice(0, 10)) + r.mulai.slice(10) : '<span class="muted">—</span>'}</td><td style="white-space:nowrap;font-variant-numeric:tabular-nums"><b>${fmtTs(r.ts)}</b></td><td>${esc(r.username)}</td><td><b>${esc(r.nama)}</b></td><td>${esc(r.company)}</td><td>${esc(r.dept)}</td><td>${esc(r.jabatan)}</td><td>${esc(r.jenis)}</td><td>${r.status === 'Terlambat' ? `<span class="pill closed" style="background:rgba(245,158,11,.15);color:var(--warn)">Telat ${fmtMenit(r.menit)}</span>` : r.status === 'Tepat Waktu' ? '<span class="pill open">Tepat waktu</span>' : '<span class="muted">—</span>'}</td><td style="min-width:200px;max-width:320px">${r.alasan ? esc(r.alasan) : '<span class="muted">—</span>'}</td>${filters ? `<td>${esc(r.agenda)}</td>` : ''}
+    t.innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1520px"><thead><tr><th>Start Event (WIB)</th><th>Present Time (WIB)</th><th>Username</th><th>Nama Lengkap</th><th>Company</th><th>Departement</th><th>Jabatan</th><th>Jenis</th><th>Status</th><th>Alasan Terlambat</th><th style="text-align:right">Denda</th>${filters ? '<th>Agenda</th>' : ''}<th></th></tr></thead><tbody>${d.rows.map(r => `<tr>
+      <td style="white-space:nowrap;font-variant-numeric:tabular-nums">${r.mulai ? fmtDate(r.mulai.slice(0, 10)) + r.mulai.slice(10) : '<span class="muted">—</span>'}</td><td style="white-space:nowrap;font-variant-numeric:tabular-nums"><b>${fmtTs(r.ts)}</b></td><td>${esc(r.username)}</td><td><b>${esc(r.nama)}</b></td><td>${esc(r.company)}</td><td>${esc(r.dept)}</td><td>${esc(r.jabatan)}</td><td>${esc(r.jenis)}</td><td>${r.status === 'Terlambat' ? `<span class="pill closed" style="background:rgba(245,158,11,.15);color:var(--warn)">Telat ${fmtMenit(r.menit)}</span>` : r.status === 'Tepat Waktu' ? '<span class="pill open">Tepat waktu</span>' : '<span class="muted">—</span>'}</td><td style="min-width:200px;max-width:320px">${r.alasan ? esc(r.alasan) : '<span class="muted">—</span>'}</td><td style="text-align:right;white-space:nowrap">${r.denda ? `<b>${rupiah(r.denda)}</b>` : '<span class="muted">—</span>'}</td>${filters ? `<td>${esc(r.agenda)}</td>` : ''}
       <td><button class="btn sm icon danger" data-act="delAtt" data-key="${esc(r.key)}" title="Hapus">${ic('trash', 14)}</button></td></tr>`).join('')}</tbody></table></div>`;
     const pages = Math.max(1, Math.ceil(d.total / d.pageSize));
     $('[data-p]', host).innerHTML = `<span>${fmtN((d.page - 1) * d.pageSize + 1)}–${fmtN(Math.min(d.total, d.page * d.pageSize))} dari ${fmtN(d.total)} presensi</span>
@@ -3530,19 +3540,19 @@ function zipStore(files, mime) {
 function buildXlsx(rows) {
   const X = v => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const col = i => String.fromCharCode(65 + i);
-  const head = ['Start Event (WIB)', 'Present Time (WIB)', 'Username', 'Nama Lengkap', 'Company', 'Departement', 'Jabatan', 'Nama Agenda Kegiatan', 'Tanggal', 'Jenis Kehadiran', 'Status Waktu', 'Menit Terlambat', 'Alasan Terlambat'];
-  const widths = [20, 20, 18, 28, 28, 30, 36, 36, 12, 17, 15, 16, 45];
+  const head = ['Start Event (WIB)', 'Present Time (WIB)', 'Username', 'Nama Lengkap', 'Company', 'Departement', 'Jabatan', 'Nama Agenda Kegiatan', 'Tanggal', 'Jenis Kehadiran', 'Status Waktu', 'Menit Terlambat', 'Alasan Terlambat', 'Denda (Rp)'];
+  const widths = [20, 20, 18, 28, 28, 30, 36, 36, 12, 17, 15, 16, 45, 16];
   const str = (r, c, v, s) => `<c r="${col(c)}${r}" t="inlineStr"${s ? ` s="${s}"` : ''}><is><t xml:space="preserve">${X(v)}</t></is></c>`;
   const num = (r, c, v, s) => `<c r="${col(c)}${r}" s="${s}"><v>${v}</v></c>`;
   const serial = (y, m, d, H = 0, M = 0, S2 = 0) => Date.UTC(y, m - 1, d, H, M, S2) / 86400000 + 25569;
   let sd = `<row r="1" ht="22" customHeight="1">${head.map((h, i) => str(1, i, h, 1)).join('')}</row>`;
   rows.forEach((x, i) => {
     const r = i + 2, t = x.ts.match(/(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)/), d = (x.tanggal || '').match(/(\d+)-(\d+)-(\d+)/), m = (x.mulai || '').match(/(\d+)-(\d+)-(\d+)(?: (\d+):(\d+))?/);
-    sd += `<row r="${r}">${m ? (m[4] ? num(r, 0, serial(+m[1], +m[2], +m[3], +m[4], +m[5]).toFixed(10), 4) : num(r, 0, serial(+m[1], +m[2], +m[3]), 3)) : str(r, 0, '')}${t ? num(r, 1, serial(+t[1], +t[2], +t[3], +t[4], +t[5], +t[6]).toFixed(10), 2) : str(r, 1, x.ts)}${str(r, 2, x.username)}${str(r, 3, x.nama)}${str(r, 4, x.company)}${str(r, 5, x.dept)}${str(r, 6, x.jabatan)}${str(r, 7, x.agenda)}${d ? num(r, 8, serial(+d[1], +d[2], +d[3]), 3) : str(r, 8, x.tanggal)}${str(r, 9, x.jenis)}${str(r, 10, x.status)}${num(r, 11, x.menit || 0, 0)}${str(r, 12, x.alasan)}</row>`;
+    sd += `<row r="${r}">${m ? (m[4] ? num(r, 0, serial(+m[1], +m[2], +m[3], +m[4], +m[5]).toFixed(10), 4) : num(r, 0, serial(+m[1], +m[2], +m[3]), 3)) : str(r, 0, '')}${t ? num(r, 1, serial(+t[1], +t[2], +t[3], +t[4], +t[5], +t[6]).toFixed(10), 2) : str(r, 1, x.ts)}${str(r, 2, x.username)}${str(r, 3, x.nama)}${str(r, 4, x.company)}${str(r, 5, x.dept)}${str(r, 6, x.jabatan)}${str(r, 7, x.agenda)}${d ? num(r, 8, serial(+d[1], +d[2], +d[3]), 3) : str(r, 8, x.tanggal)}${str(r, 9, x.jenis)}${str(r, 10, x.status)}${num(r, 11, x.menit || 0, 0)}${str(r, 12, x.alasan)}${num(r, 13, x.denda || 0, 5)}</row>`;
   });
   const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData><autoFilter ref="A1:M${Math.max(1, rows.length + 1)}"/></worksheet>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${NS}"><numFmts count="3"><numFmt numFmtId="166" formatCode="dd\\-mm\\-yyyy\\ hh:mm"/><numFmt numFmtId="164" formatCode="dd\\-mm\\-yyyy\\ hh:mm:ss"/><numFmt numFmtId="165" formatCode="dd\\-mm\\-yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData><autoFilter ref="A1:N${Math.max(1, rows.length + 1)}"/></worksheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${NS}"><numFmts count="3"><numFmt numFmtId="166" formatCode="dd\\-mm\\-yyyy\\ hh:mm"/><numFmt numFmtId="164" formatCode="dd\\-mm\\-yyyy\\ hh:mm:ss"/><numFmt numFmtId="165" formatCode="dd\\-mm\\-yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
   const files = [
     { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
@@ -3551,6 +3561,262 @@ function buildXlsx(rows) {
     { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>` },
     { name: 'xl/styles.xml', data: styles },
     { name: 'xl/worksheets/sheet1.xml', data: sheet }
+  ];
+  return zipStore(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+
+/* =====================================================================
+   DENDA, DAFTAR PESERTA & ATURAN (rules)
+   ===================================================================== */
+const rupiah = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+const ruleTxt = (t, ev) => String(t).replace('{DENDA_TELAT}', rupiah(ev.dendaTelat)).replace('{DENDA_ABSEN}', rupiah(ev.dendaAbsen));
+function rulesBody(ev) {
+  return `<p class="rules-warn">Hadir paling lambat <b>5 menit sebelum waktu mulai</b>. Terlambat dikenakan denda <b>${rupiah(ev.dendaTelat)}</b>, tidak hadir tanpa keterangan <b>${rupiah(ev.dendaAbsen)}</b>.</p>
+  <ol class="rules-l">${CONFIG.RULES.map(r => `<li><b>${esc(ruleTxt(r.point, ev))}</b>${r.peserta && r.peserta.length ? `<span class="rl">Peserta</span><ul>${r.peserta.map(x => `<li>${esc(ruleTxt(x, ev))}</li>`).join('')}</ul>` : ''}${r.fasil ? `<span class="rl">Fasilitator</span><span>${esc(r.fasil)}</span>` : ''}</li>`).join('')}</ol>`;
+}
+const startBox = ev => `<div class="card startbox" id="startBox" style="margin-top:16px">
+  <div class="tick info" style="margin:0 auto 10px">${ic('check', 34)}</div>
+  <h2>Siap mengisi presensi?</h2>
+  <p class="muted">Sebelum mengisi, kamu akan diminta membaca ketentuan event (rules) terlebih dahulu.</p>
+  <button class="btn primary big-btn" data-act="startForm" id="startBtn">Mulai Isi Presensi</button></div>`;
+function startForm() {
+  const { ev, formCard } = PUB;
+  const go2 = () => { closeModal(); $('#startBox').outerHTML = formCard; initForm(ev); const f = $('#f_username'); if (f) { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => f.focus({ preventScroll: true }), 300); } };
+  if (!(CONFIG.RULES && CONFIG.RULES.length)) return go2();
+  openModal(`<div class="modal" style="max-width:640px"><div class="modal-h"><h3>${ic('alert', 18)} Ketentuan Event (Rules)</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+    <div class="modal-b">${rulesBody(ev)}</div>
+    <div class="modal-f" style="flex-direction:column;align-items:stretch;gap:10px"><label class="agree"><input type="checkbox" id="rAgree"><span>Saya sudah membaca dan menyetujui ketentuan di atas.</span></label>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-act="closeModal">Batal</button><button class="btn primary" id="rGo" disabled>Lanjut isi presensi</button></div></div></div>`);
+  $('#rAgree').onchange = e => { $('#rGo').disabled = !e.target.checked; };
+  $('#rGo').onclick = go2;
+}
+
+/* ---------- baca file peserta (.xlsx / .csv) tanpa library ---------- */
+async function inflateRaw(u8) {
+  if (typeof DecompressionStream === 'undefined') throw new Error('Browser belum mendukung baca .xlsx. Pakai Chrome/Edge terbaru, atau simpan file sebagai .csv.');
+  const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function parseXlsx(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder();
+  let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('File bukan .xlsx yang valid.');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const ents = {};
+  for (let i = 0; i < n && dv.getUint32(p, true) === 0x02014b50; i++) {
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    ents[td.decode(u8.subarray(p + 46, p + 46 + nl))] = { method: dv.getUint16(p + 10, true), csize: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true) };
+    p += 46 + nl + xl + cl;
+  }
+  const get = async name => {
+    const en = ents[name]; if (!en) return null;
+    const st = en.off + 30 + dv.getUint16(en.off + 26, true) + dv.getUint16(en.off + 28, true), data = u8.subarray(st, st + en.csize);
+    return td.decode(en.method === 0 ? data : await inflateRaw(data));
+  };
+  const xml = t => new DOMParser().parseFromString(t, 'application/xml');
+  let sheetPath = 'xl/worksheets/sheet1.xml';
+  try {
+    const wb = xml(await get('xl/workbook.xml')), rels = xml(await get('xl/_rels/workbook.xml.rels'));
+    const sh = wb.getElementsByTagName('sheet')[0], rid = sh && (sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+    const rel = [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === rid);
+    if (rel) { const t = rel.getAttribute('Target'); sheetPath = t.startsWith('/') ? t.slice(1) : 'xl/' + t; }
+  } catch (err) {}
+  const sheetTxt = await get(sheetPath) || await get('xl/worksheets/sheet1.xml');
+  if (!sheetTxt) throw new Error('Sheet pertama tidak ditemukan di file Excel.');
+  const sst = [], sstTxt = await get('xl/sharedStrings.xml');
+  if (sstTxt) [...xml(sstTxt).getElementsByTagName('si')].forEach(si => {
+    let t = ''; [...si.children].forEach(c => { if (c.tagName === 't') t += c.textContent; else if (c.tagName === 'r') [...c.children].forEach(x => { if (x.tagName === 't') t += x.textContent; }); });
+    sst.push(t);
+  });
+  const rows = [];
+  [...xml(sheetTxt).getElementsByTagName('row')].forEach(row => {
+    const arr = [];
+    [...row.getElementsByTagName('c')].forEach(c => {
+      const ref = (c.getAttribute('r') || '').match(/^([A-Z]+)/); if (!ref) return;
+      let ci = 0; for (const ch of ref[1]) ci = ci * 26 + ch.charCodeAt(0) - 64; ci--;
+      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+      let val = '';
+      if (t === 's') val = v ? (sst[+v.textContent] ?? '') : '';
+      else if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+      else if (v) val = v.textContent;
+      arr[ci] = String(val).trim();
+    });
+    rows.push(Array.from(arr, x => x ?? ''));
+  });
+  return rows;
+}
+function parseCsv(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const first = text.split(/\r?\n/, 1)[0], d = [',', ';', '\t'].map(c => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === d) { row.push(cur.trim()); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur.trim()); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur || row.length) { row.push(cur.trim()); rows.push(row); }
+  return rows;
+}
+const HDR = { username: ['username', 'user', 'userid', 'nik', 'id'], nama: ['nama', 'namalengkap', 'name', 'fullname'], company: ['company', 'perusahaan', 'pt'], dept: ['departement', 'department', 'departemen', 'dept', 'divisi'], jabatan: ['designation', 'jabatan', 'posisi', 'position'] };
+function mapRoster(rows) {
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  let hi = -1, map = {};
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const m = {}; rows[i].forEach((h, ci) => { const k = norm(h); Object.keys(HDR).forEach(f => { if (m[f] === undefined && HDR[f].includes(k)) m[f] = ci; }); });
+    if (m.username !== undefined) { hi = i; map = m; break; }
+  }
+  if (hi < 0) throw new Error('Kolom "username" tidak ditemukan di baris judul. Pakai template yang disediakan.');
+  const out = [], seen = new Set(); let kosong = 0, dobel = 0;
+  rows.slice(hi + 1).forEach(r => {
+    if (!r.some(x => x)) return;
+    const g = f => map[f] === undefined ? '' : String(r[map[f]] ?? '').trim();
+    const u = g('username').toLowerCase().replace(/\s+/g, '');
+    if (!u) { kosong++; return; }
+    if (seen.has(u)) { dobel++; return; }
+    seen.add(u); out.push({ username: u, nama: g('nama'), company: g('company'), dept: g('dept'), jabatan: g('jabatan') });
+  });
+  return { rows: out, kosong, dobel, cols: Object.keys(map) };
+}
+async function importRoster(file) {
+  try {
+    const rows = /\.(csv|txt)$/i.test(file.name) ? parseCsv(await file.text()) : await parseXlsx(await file.arrayBuffer());
+    const r = mapRoster(rows);
+    if (!r.rows.length) throw new Error('Tidak ada baris peserta yang valid.');
+    if (r.rows.length > 5000) throw new Error('Maksimal 5.000 peserta per event.');
+    const evId = S.evId, had = S.fin && S.fin.rosterCount;
+    const lbl = { username: 'Username', nama: 'Nama', company: 'Company', dept: 'Departement', jabatan: 'Designation' };
+    openModal(`<div class="modal" style="max-width:760px"><div class="modal-h"><h3>Konfirmasi Daftar Peserta</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+      <div class="modal-b"><p><b>${fmtN(r.rows.length)}</b> peserta terbaca dari <b>${esc(file.name)}</b>. Kolom terdeteksi: ${r.cols.map(c => lbl[c]).join(', ')}.</p>
+      ${r.kosong || r.dobel ? `<div class="banner warn">${ic('alert')}<div>${r.kosong ? fmtN(r.kosong) + ' baris tanpa username dilewati. ' : ''}${r.dobel ? fmtN(r.dobel) + ' username dobel dilewati.' : ''}</div></div>` : ''}
+      ${had ? `<div class="banner warn">${ic('alert')}<div>Daftar peserta lama (${fmtN(had)} orang) akan <b>diganti</b>.</div></div>` : ''}
+      <div class="pop-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Company</th><th>Departement</th><th>Designation</th></tr></thead><tbody>${r.rows.slice(0, 8).map(x => `<tr><td>${esc(x.username)}</td><td>${esc(x.nama)}</td><td>${esc(x.company)}</td><td>${esc(x.dept)}</td><td>${esc(x.jabatan)}</td></tr>`).join('')}</tbody></table></div>
+      ${r.rows.length > 8 ? `<p class="hint">…dan ${fmtN(r.rows.length - 8)} lainnya</p>` : ''}<div id="rsErr"></div></div>
+      <div class="modal-f"><button class="btn" data-act="closeModal">Batal</button><button class="btn primary" id="rsOk">Simpan Daftar Peserta</button></div></div>`);
+    $('#rsOk').onclick = async () => {
+      const b = $('#rsOk'); b.disabled = true; b.innerHTML = '<span class="spin"></span> Menyimpan…';
+      try { const x = await adm('saveRoster', { eventId: evId, rows: r.rows }); closeModal(); toast(`${fmtN(x.count)} peserta tersimpan`, 'ok'); loadFines(evId); }
+      catch (err) { $('#rsErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(err.message)}</div></div>`; b.disabled = false; b.textContent = 'Simpan Daftar Peserta'; }
+    };
+  } catch (err) { toast(err.message, 'bad'); }
+}
+
+/* ---------- panel rekap denda ---------- */
+async function loadFines(id) {
+  const host = $('#fineHost'); if (!host) return;
+  host.innerHTML = '<div class="skel" style="height:140px"></div>';
+  try { S.fin = await adm('eventFines', { id }); } catch (e) { host.innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(e.message)}</div></div>`; return; }
+  S.finQ = S.finQ || { q: '', f: '', all: false };
+  drawFines();
+}
+function finRows() {
+  const { q, f } = S.finQ, qq = q.toLowerCase();
+  return S.fin.persons.filter(p => (!qq || (p.username + ' ' + p.nama + ' ' + p.dept + ' ' + p.company).toLowerCase().includes(qq)) &&
+    (!f || (f === 'denda' && p.total > 0) || (f === 'absen' && p.absen > 0) || (f === 'telat' && p.telat > 0) || (f === 'lain' && p.dendaLain > 0)));
+}
+function drawFines() {
+  const r = S.fin, host = $('#fineHost'); if (!host) return;
+  const ev = r.event, t = r.totals;
+  const noRoster = !r.rosterCount;
+  host.innerHTML = `
+  <div class="fine-sum">
+    <div><small>Total Denda</small><b>${rupiah(t.total)}</b></div>
+    <div><small>Terlambat · ${fmtN(t.orangTelat)} orang</small><b>${rupiah(t.telat)}</b></div>
+    <div><small>Tidak Hadir · ${noRoster ? 'butuh daftar' : fmtN(t.orangAbsen) + ' orang'}</small><b>${noRoster ? '—' : rupiah(t.absen)}</b></div>
+    <div><small>Pelanggaran Lain · ${fmtN(r.fines.length)} catatan</small><b>${rupiah(t.lain)}</b></div>
+  </div>
+  <div class="fine-act">
+    <button class="btn" data-act="uploadRoster">${ic('upload', 16)}${noRoster ? 'Upload Daftar Peserta' : 'Ganti Daftar Peserta'}</button>
+    <button class="btn" data-act="tplRoster">${ic('download', 16)}Template Excel</button>
+    ${noRoster ? '' : `<button class="btn danger" data-act="clearRoster">${ic('trash', 16)}Hapus Daftar</button>`}
+    <button class="btn" data-act="addFine">${ic('plus', 16)}Denda Lain</button>
+    <button class="btn primary" data-act="exportFines">${ic('download', 16)}Export Rekap Denda</button>
+  </div>
+  <p class="hint" style="margin:10px 0">Tarif: terlambat <b>${rupiah(ev.dendaTelat)}</b> per kehadiran terlambat · tidak hadir <b>${rupiah(ev.dendaAbsen)}</b> per hari event. ${noRoster
+    ? 'Daftar peserta <b>belum diupload</b> (opsional): saat ini hanya denda terlambat &amp; denda lain yang dihitung, siapa yang tidak hadir belum bisa diketahui.'
+    : `Daftar peserta: <b>${fmtN(r.rosterCount)}</b> orang. ${r.daysCounted ? `Tidak hadir dihitung untuk ${r.daysCounted} hari event yang sudah selesai.` : 'Denda tidak hadir mulai dihitung setelah hari event selesai (lewat jam selesai) atau hari berikutnya.'}`}</p>
+  <div class="toolbar"><input class="input grow" id="finQ" placeholder="Cari username / nama / departement…" value="${esc(S.finQ.q)}">
+    <select class="select" id="finF" style="max-width:220px"><option value="">Semua peserta</option><option value="denda" ${S.finQ.f === 'denda' ? 'selected' : ''}>Ada denda</option><option value="absen" ${S.finQ.f === 'absen' ? 'selected' : ''}>Tidak hadir</option><option value="telat" ${S.finQ.f === 'telat' ? 'selected' : ''}>Terlambat</option><option value="lain" ${S.finQ.f === 'lain' ? 'selected' : ''}>Pelanggaran lain</option></select></div>
+  <div id="finTbl"></div>
+  ${r.fines.length ? `<h4 class="sub-h">Denda Pelanggaran Lain</h4><div class="tblwrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Pelanggaran</th><th style="text-align:right">Nominal</th><th>Catatan</th><th>Dicatat</th><th></th></tr></thead><tbody>${r.fines.map(f => `<tr><td>${esc(f.username)}</td><td><b>${esc(f.nama || '—')}</b></td><td>${esc(f.jenis)}</td><td style="text-align:right;white-space:nowrap">${rupiah(f.nominal)}</td><td>${f.catatan ? esc(f.catatan) : '<span class="muted">—</span>'}</td><td style="white-space:nowrap">${esc(f.dibuat.slice(0, 16))}</td><td><button class="btn sm icon danger" data-act="delFine" data-id="${esc(f.id)}" title="Hapus">${ic('trash', 14)}</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  let tm; $('#finQ').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { S.finQ.q = e.target.value; S.finQ.all = false; drawFineTable(); }, 250); };
+  $('#finF').onchange = e => { S.finQ.f = e.target.value; S.finQ.all = false; drawFineTable(); };
+  drawFineTable();
+}
+function drawFineTable() {
+  const rows = finRows(), lim = S.finQ.all ? rows.length : 100, host = $('#finTbl'); if (!host) return;
+  if (!rows.length) return host.innerHTML = `<div class="empty">${S.fin.persons.length ? 'Tidak ada peserta yang cocok.' : 'Belum ada data. Upload daftar peserta atau tunggu peserta presensi.'}</div>`;
+  const m = v => v ? rupiah(v) : '<span class="muted">—</span>';
+  host.innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1250px"><thead><tr><th>Username</th><th>Nama Lengkap</th><th>Company</th><th>Departement</th><th>Hadir</th><th>Terlambat</th><th>Tidak Hadir</th><th style="text-align:right">Denda Terlambat</th><th style="text-align:right">Denda Tdk Hadir</th><th style="text-align:right">Denda Lain</th><th style="text-align:right">Total Denda</th></tr></thead><tbody>${rows.slice(0, lim).map(p => `<tr>
+    <td>${esc(p.username)}</td><td><b>${esc(p.nama || '—')}</b>${p.inRoster || !S.fin.rosterCount ? '' : ' <span class="pill closed" title="Tidak ada di daftar peserta">di luar daftar</span>'}</td><td>${esc(p.company)}</td><td>${esc(p.dept)}</td>
+    <td>${fmtN(p.hadir)}</td><td>${p.telat ? `<span class="pill closed" style="background:rgba(245,158,11,.15);color:var(--warn)">${p.telat}×</span>` : '<span class="muted">—</span>'}</td>
+    <td>${p.absen ? `<span class="pill closed" title="${esc(p.absenDays.map(fmtDate).join(', '))}">${p.absen} hari</span>` : '<span class="muted">—</span>'}</td>
+    <td style="text-align:right;white-space:nowrap">${m(p.dendaTelat)}</td><td style="text-align:right;white-space:nowrap">${m(p.dendaAbsen)}</td><td style="text-align:right;white-space:nowrap">${m(p.dendaLain)}</td><td style="text-align:right;white-space:nowrap"><b>${p.total ? rupiah(p.total) : '—'}</b></td></tr>`).join('')}</tbody></table></div>
+    <div class="pager"><span>${fmtN(Math.min(lim, rows.length))} dari ${fmtN(rows.length)} peserta</span>${rows.length > lim ? '<button class="btn sm" data-act="finAll">Tampilkan semua</button>' : ''}</div>`;
+}
+const PRESET_DENDA = [
+  { jenis: 'Kamera tidak aktif tanpa pemberitahuan (Zoom/Meet)', nominal: 50000 },
+  { jenis: 'Tidak rename akun Zoom (format Nama_Dept)', nominal: 0 },
+  { jenis: 'Microphone tidak di-mute saat tidak berbicara', nominal: 0 }
+];
+function fineForm() {
+  const r = S.fin; if (!r) return;
+  openModal(`<div class="modal" style="max-width:540px"><div class="modal-h"><h3>Tambah Denda Pelanggaran Lain</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+  <form id="fnf"><div class="modal-b">
+    <div class="field"><label>Peserta (username) *</label><input class="input" name="username" list="fnUsers" autocomplete="off" placeholder="ketik username atau nama…"><datalist id="fnUsers">${r.persons.slice(0, 3000).map(p => `<option value="${esc(p.username)}">${esc(p.nama)}</option>`).join('')}</datalist><span class="hint" id="fnWho"></span></div>
+    <div class="field"><label>Jenis pelanggaran *</label><input class="input" name="jenis" list="fnJenis" placeholder="contoh: Kamera tidak aktif" maxlength="120"><datalist id="fnJenis">${PRESET_DENDA.map(p => `<option value="${esc(p.jenis)}"></option>`).join('')}</datalist></div>
+    <div class="field"><label>Nominal denda (Rp) *</label><input class="input" name="nominal" type="number" min="1" step="1" inputmode="numeric" placeholder="contoh: 50000"></div>
+    <div class="field"><label>Catatan</label><textarea class="input" name="catatan" rows="2" maxlength="300" placeholder="opsional"></textarea></div>
+    <div id="fnErr"></div></div>
+  <div class="modal-f"><button type="button" class="btn" data-act="closeModal">Batal</button><button class="btn primary" type="submit" id="fnSave">Simpan</button></div></form></div>`);
+  const f = $('#fnf'), byU = u => r.persons.find(p => p.username === u.trim().toLowerCase().replace(/\s+/g, ''));
+  f.username.addEventListener('input', () => { const p = byU(f.username.value); $('#fnWho').textContent = p ? `${p.nama}${p.dept ? ' · ' + p.dept : ''}` : (f.username.value ? 'Username belum ada di daftar — tetap bisa disimpan.' : ''); });
+  f.jenis.addEventListener('input', () => { const p = PRESET_DENDA.find(x => x.jenis === f.jenis.value); if (p && p.nominal && !f.nominal.value) f.nominal.value = p.nominal; });
+  f.onsubmit = async e => {
+    e.preventDefault(); const fd = Object.fromEntries(new FormData(f).entries()), p = byU(fd.username || '');
+    const bad = m => { $('#fnErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(m)}</div></div>`; };
+    if (!fd.username.trim()) return bad('Username peserta wajib diisi.');
+    if (!fd.jenis.trim()) return bad('Jenis pelanggaran wajib diisi.');
+    if (!(+fd.nominal > 0)) return bad('Nominal denda harus lebih dari 0.');
+    const b = $('#fnSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+    try { await adm('addFine', { fine: { eventId: S.evId, username: fd.username, nama: p ? p.nama : '', jenis: fd.jenis, nominal: fd.nominal, catatan: fd.catatan } }); closeModal(); toast('Denda dicatat', 'ok'); loadFines(S.evId); }
+    catch (err) { bad(err.message); b.disabled = false; b.textContent = 'Simpan'; }
+  };
+}
+function saveBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const safeName = s => String(s || '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-');
+function exportFines() {
+  const r = S.fin; if (!r) return;
+  const P2 = r.persons.map(p => [p.username, p.nama, p.company, p.dept, p.jabatan, p.inRoster || !r.rosterCount ? 'Ya' : 'Di luar daftar', p.hadir, p.telat, p.absen, p.dendaTelat, p.dendaAbsen, p.dendaLain, p.total]);
+  const sheets = [
+    { name: 'Rekap Denda', head: ['Username', 'Nama Lengkap', 'Company', 'Departement', 'Jabatan', 'Di Daftar Peserta', 'Hadir (hari)', 'Terlambat (kali)', 'Tidak Hadir (hari)', 'Denda Terlambat (Rp)', 'Denda Tidak Hadir (Rp)', 'Denda Lain (Rp)', 'Total Denda (Rp)'], rows: P2, widths: [18, 28, 28, 30, 32, 16, 12, 15, 17, 20, 22, 16, 18], money: [9, 10, 11, 12] },
+    { name: 'Denda Lain', head: ['Username', 'Nama Lengkap', 'Jenis Pelanggaran', 'Nominal (Rp)', 'Catatan', 'Dicatat'], rows: r.fines.map(f => [f.username, f.nama, f.jenis, f.nominal, f.catatan, f.dibuat]), widths: [18, 28, 46, 16, 40, 20], money: [3] }
+  ];
+  saveBlob(xlsxBook(sheets), `rekap-denda-${safeName(r.event.nama)}-${fmtDate(jktToday())}.xlsx`);
+  toast('Rekap denda diekspor ke Excel', 'ok');
+}
+function tplRoster() {
+  saveBlob(xlsxBook([{ name: 'Peserta', head: ['username', 'nama', 'company', 'departement', 'designation'], rows: [['budi.santoso', 'Budi Santoso', 'PT Raja Sukses Propertindo', 'Human Resource', 'HR Staff'], ['siti.aminah', 'Siti Aminah', 'PT Raja Sukses Propertindo', 'Finance', 'Finance Staff']], widths: [22, 30, 34, 30, 32], money: [] }]), 'template-daftar-peserta.xlsx');
+}
+function xlsxBook(sheets) {
+  const X = v => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const colL = i => { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+  const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const sheetXml = s => {
+    const cell = (r, c, v, st) => typeof v === 'number' && isFinite(v) ? `<c r="${colL(c)}${r}" s="${st}"><v>${v}</v></c>` : `<c r="${colL(c)}${r}" t="inlineStr"${st ? ` s="${st}"` : ''}><is><t xml:space="preserve">${X(v)}</t></is></c>`;
+    let sd = `<row r="1" ht="22" customHeight="1">${s.head.map((h, i) => `<c r="${colL(i)}1" t="inlineStr" s="1"><is><t>${X(h)}</t></is></c>`).join('')}</row>`;
+    s.rows.forEach((row, i) => { sd += `<row r="${i + 2}">${row.map((v, c) => cell(i + 2, c, v, s.money.includes(c) ? 5 : 0)).join('')}</row>`; });
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${s.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData><autoFilter ref="A1:${colL(s.head.length - 1)}${Math.max(1, s.rows.length + 1)}"/></worksheet>`;
+  };
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const files = [
+    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${NS}" xmlns:r="${R}"><sheets>${sheets.map((s, i) => `<sheet name="${X(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${PR}">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="${R}/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'xl/styles.xml', data: styles },
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s) }))
   ];
   return zipStore(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
@@ -3652,6 +3918,20 @@ async function showKpi(key) {
 const ACTIONS = {
   theme: () => toggleTheme(),
   closeModal: () => closeModal(),
+  startForm: () => startForm(),
+  uploadRoster: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.csv,.txt'; i.onchange = () => i.files[0] && importRoster(i.files[0]); i.click(); },
+  tplRoster: () => tplRoster(),
+  addFine: () => fineForm(),
+  exportFines: () => exportFines(),
+  finAll: () => { S.finQ.all = true; drawFineTable(); },
+  clearRoster: async () => {
+    if (!await confirmBox('Hapus daftar peserta?', 'Daftar peserta event ini dihapus. Denda tidak hadir tidak akan dihitung lagi sampai daftar baru diupload. Data presensi tidak terpengaruh.')) return;
+    try { await adm('clearRoster', { eventId: S.evId }); toast('Daftar peserta dihapus', 'ok'); loadFines(S.evId); } catch (e) { toast(e.message, 'bad'); }
+  },
+  delFine: async d => {
+    if (!await confirmBox('Hapus catatan denda?', 'Catatan denda ini dihapus permanen.')) return;
+    try { await adm('deleteFine', { id: d.id }); toast('Catatan denda dihapus', 'ok'); loadFines(S.evId); } catch (e) { toast(e.message, 'bad'); }
+  },
   kpi: d => showKpi(d.k),
   popGo: d => { closeModal(); go('detail', d.id); },
   logout: () => doLogout(false),
