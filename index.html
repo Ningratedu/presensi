@@ -103,6 +103,7 @@ textarea.input{resize:vertical;min-height:70px}
 .pill.open{background:rgba(34,197,94,.14);color:var(--ok)}
 .pill.upcoming{background:rgba(51,140,237,.15);color:var(--info)}
 .pill.closed{background:rgba(239,68,68,.14);color:var(--bad)}
+.pill.warn{background:rgba(245,158,11,.16);color:var(--warn)}
 .live-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:pulse 1.8s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
 .spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:rot .7s linear infinite}
@@ -2672,6 +2673,7 @@ const ICONS = {
   unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
   open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  clip: '<path d="m21.4 11.6-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/>',
   send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'
 };
@@ -2741,10 +2743,10 @@ const themeIcon = () => ic(document.documentElement.dataset.theme === 'dark' ? '
 class ApiError extends Error { constructor(code, message, extra) { super(message); this.code = code; this.extra = extra || {}; } }
 const apiReady = () => CONFIG.API_URL && !/PASTE_URL/.test(CONFIG.API_URL);
 
-async function api(action, payload = {}, { get = false } = {}) {
+async function api(action, payload = {}, { get = false, timeout = 35000 } = {}) {
   if (!apiReady()) throw new ApiError('NO_API', 'Backend belum terhubung. Isi CONFIG.API_URL di index.html dengan URL Web App Apps Script.');
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 35000);
+  const timer = setTimeout(() => ctrl.abort(), timeout);
   let res;
   try {
     if (get) res = await fetch(CONFIG.API_URL + '?' + new URLSearchParams({ action, ...payload }), { signal: ctrl.signal });
@@ -2758,8 +2760,8 @@ async function api(action, payload = {}, { get = false } = {}) {
   return j;
 }
 
-async function adm(action, payload = {}) {
-  try { return await api(action, { ...payload, token: S.token }); }
+async function adm(action, payload = {}, opt = {}) {
+  try { return await api(action, { ...payload, token: S.token }, opt); }
   catch (e) { if (e.code === 'AUTH') { doLogout(true); } throw e; }
 }
 
@@ -2846,7 +2848,7 @@ async function renderPublic(id) {
     return $('#pubBody').innerHTML = head + `<div class="card result" style="margin-top:16px"><div class="tick info">${ic('clock', 40)}</div><h2>Presensi tidak tersedia</h2><p class="muted">${msg}</p></div>`;
   }
   const formCard = `<div class="card" style="margin-top:16px" id="formCard"><form class="form" id="pf" novalidate>
-      <div class="field"><label for="f_username">Username</label><input class="input" id="f_username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="contoh: budi5252"><span class="err"></span></div>
+      <div class="field"><label for="f_username">Username</label><input class="input" id="f_username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="contoh: budi.santoso"><span class="err"></span></div>
       <div class="field"><label for="f_nama">Nama Lengkap</label><input class="input" id="f_nama" autocomplete="name" placeholder="Nama sesuai data karyawan"><span class="err"></span></div>
       <div class="field"><label for="f_company">Company</label><select class="select" id="f_company"></select><span class="err"></span></div>
       <div class="field hide" id="companyMWrap"><label for="f_companyM">Company (ketik manual)</label><input class="input" id="f_companyM" placeholder="Tulis nama company"><span class="err"></span></div>
@@ -3017,7 +3019,7 @@ function doLogout(expired) {
   if (expired) toast('Sesi berakhir, silakan login lagi.', 'bad');
 }
 
-const NAV = [['overview', 'home', 'Overview'], ['events', 'calendar', 'Event'], ['presensi', 'users', 'Data Presensi']];
+const NAV = [['overview', 'home', 'Overview'], ['events', 'calendar', 'Event'], ['presensi', 'users', 'Data Presensi'], ['timeline', 'target', 'Timeline']];
 
 function renderAdminShell() {
   $('#app').innerHTML = `<div class="admin">
@@ -3046,13 +3048,232 @@ function renderAdminShell() {
 function go(v, arg) {
   S.view = v; S.redraw = []; $('#side').classList.remove('open');
   $$('.nav[data-v]').forEach(b => b.classList.toggle('active', b.dataset.v === (v === 'detail' ? 'events' : v)));
-  $('#topTitle').textContent = { overview: 'Overview', events: 'Event', presensi: 'Data Presensi', detail: 'Rekap Event' }[v];
+  $('#topTitle').textContent = { overview: 'Overview', events: 'Event', presensi: 'Data Presensi', detail: 'Rekap Event', timeline: 'Timeline' }[v];
   $('#liveChip').classList.toggle('hide', v !== 'overview');
   window.scrollTo(0, 0);
   if (v === 'overview') loadOverview();
   else if (v === 'events') loadEvents();
   else if (v === 'presensi') loadPresensi();
   else if (v === 'detail') loadDetail(arg);
+  else if (v === 'timeline') loadTimeline();
+}
+
+/* =====================================================================
+   ADMIN — Timeline & Laporan Keterlaksanaan Agenda
+   Data di sheet "Timeline". Status "Terlambat" dihitung otomatis dari tenggat (WIB).
+   ===================================================================== */
+const TL_STATUS = ['Belum Mulai', 'Dalam Proses', 'Selesai', 'Dibatalkan'];
+const TL_ASPEK = ['Struktur', 'Strategi', 'Sistem', 'Pelaporan', 'Kebijakan', 'Report'];
+const TL_OPEN = ['berjalan', 'segera', 'hari_ini', 'terlambat'];
+
+async function loadTimeline() {
+  $('#view').innerHTML = `<div class="kpis k5">${'<div class="skel" style="height:118px"></div>'.repeat(5)}</div><div class="skel" style="height:300px"></div>`;
+  try { S.tl = await adm('timeline', { programId: S.tlProg || '' }); S.tlProg = S.tl.program.id; } catch (e) { return errView(e); }
+  renderTimeline();
+}
+function tlStatusPill(it) {
+  const cls = { 'Selesai': 'open', 'Dalam Proses': 'upcoming', 'Belum Mulai': '', 'Dibatalkan': 'closed' }[it.status] || '';
+  return `<span class="pill ${cls}">${esc(it.status)}</span>`;
+}
+function tlTimingNote(it) {
+  if (it.state === 'terlambat') return `<span class="pill closed">Terlambat ${fmtN(it.telatHari)} hari</span>`;
+  if (it.state === 'hari_ini') return `<span class="pill warn">Jatuh tempo hari ini</span>`;
+  if (it.state === 'segera') return `<span class="pill warn">H-${it.sisa}</span>`;
+  if (it.state === 'selesai' && it.tepatWaktu === true) return `<span class="muted" style="font-size:12px">Tepat waktu</span>`;
+  if (it.state === 'selesai' && it.tepatWaktu === false) return `<span class="pill warn">Lewat tenggat awal</span>`;
+  return '';
+}
+function tlFiltered() {
+  const q = (S.tlQ || '').trim().toLowerCase();
+  return S.tl.items.filter(it => {
+    if (S.tlF === 'open' && !TL_OPEN.includes(it.state)) return false;
+    if (S.tlF === 'late' && it.state !== 'terlambat') return false;
+    if (S.tlF === 'done' && it.state !== 'selesai') return false;
+    if (S.tlAspek && it.aspek !== S.tlAspek) return false;
+    return !q || (it.agenda + ' ' + it.pic + ' ' + it.aspek + ' ' + it.catatan).toLowerCase().includes(q);
+  });
+}
+function tlRekap(title, list) {
+  return `<div class="card"><div class="card-h"><b>${title}</b></div>${list.length ? list.map(g => {
+    const pct = g.total ? Math.round(g.selesai / g.total * 100) : 0;
+    return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(g.k)}</b><span class="muted" style="font-size:12px;white-space:nowrap">${fmtN(g.selesai)}/${fmtN(g.total)} · ${pct}%${g.terlambat ? ` · <span style="color:var(--bad)">${fmtN(g.terlambat)} terlambat</span>` : ''}</span></div><div class="minibar" style="height:7px"><i style="width:${pct}%;background:${g.terlambat ? 'var(--warn)' : 'var(--ok)'}"></i></div></div>`;
+  }).join('') : '<div class="empty">Belum ada data.</div>'}</div>`;
+}
+function renderTimeline() {
+  const r = S.tl, sm = r.summary; S.tlF = S.tlF || 'all'; S.tlQ = S.tlQ || ''; S.tlAspek = S.tlAspek || '';
+  const pg = r.program, per = pg.mulai || pg.selesai ? `${pg.mulai ? fmtDate(pg.mulai) : '…'} s/d ${pg.selesai ? fmtDate(pg.selesai) : '…'}` : '';
+  const head = `<div class="page-head"><div style="min-width:0"><div class="muted" style="font-size:12px;font-weight:600;letter-spacing:.4px">PROGRAM</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px"><select class="select" id="tlProg" aria-label="Pilih program" style="width:auto;max-width:100%;min-width:260px;font-size:17px;font-weight:700">${r.programs.map(p => `<option value="${esc(p.id)}" ${p.id === pg.id ? 'selected' : ''}>${esc(p.nama)}${p.status === 'Arsip' ? ' (arsip)' : ''} — ${p.total ? p.pct + '%' : 'kosong'}</option>`).join('')}</select>
+      <button class="btn sm icon" data-act="tlProgEdit" title="Edit program" aria-label="Edit program">${ic('edit', 15)}</button><button class="btn sm" data-act="tlProgNew">${ic('plus', 15)}Program Baru</button></div>
+    <p>${[pg.deskripsi ? esc(pg.deskripsi) : '', per, pg.status === 'Arsip' ? '<b>Diarsipkan</b>' : ''].filter(Boolean).join(' · ') || 'Pantau tenggat, PIC, dan status. Status <b>Terlambat</b> dihitung otomatis dari tenggat.'}</p></div>
+    <div class="head-actions">${r.items.length ? `<button class="btn" data-act="tlExport">${ic('download', 16)}Export Excel</button>` : ''}<button class="btn primary" data-act="tlNew">${ic('plus', 16)}Tambah Agenda</button></div></div>`;
+  const wireProg = () => { $('#tlProg').onchange = e => { S.tlProg = e.target.value; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; loadTimeline(); }; };
+  if (!r.items.length) {
+    $('#view').innerHTML = head + `<div class="card"><div class="empty"><p>Program ini belum punya agenda.</p><p style="margin:14px 0 0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">${r.totalAll === 0 ? `<button class="btn primary" data-act="tlSeed">${ic('upload', 16)}Muat 19 agenda dari PDF Timeline Transisi</button>` : ''}<button class="btn ${r.totalAll === 0 ? '' : 'primary'}" data-act="tlNew">${ic('plus', 16)}Tambah Agenda</button></p></div></div>`;
+    wireProg();
+    return;
+  }
+  const cnt = f => r.items.filter(it => f === 'open' ? TL_OPEN.includes(it.state) : f === 'late' ? it.state === 'terlambat' : f === 'done' ? it.state === 'selesai' : true).length;
+  const aspeks = [...new Set(r.items.map(i => i.aspek))].sort();
+  $('#view').innerHTML = head + `
+  <div class="kpis k5">
+    ${kpi({ icon: 'target', color: 'var(--s3)', label: 'Keterlaksanaan', value: sm.pct + '%', sub: `<span>${fmtN(sm.selesai)} dari ${fmtN(sm.total)} agenda selesai</span>` })}
+    ${kpi({ icon: 'check', color: 'var(--ok)', label: 'Selesai', value: fmtN(sm.selesai), sub: `<span>${fmtN(r.items.filter(i => i.state === 'selesai' && (i.lampiran || []).length).length)} dari ${fmtN(sm.selesai)} ber-evidence</span>${sm.dicatat ? `<span>${fmtN(sm.tepatWaktu)} tepat waktu</span>` : ''}` })}
+    ${kpi({ icon: 'clock', color: 'var(--info)', label: 'Belum Selesai', value: fmtN(sm.total - sm.selesai), sub: `<span>${fmtN(sm.dalamProses)} dalam proses · ${fmtN(sm.belumMulai)} belum mulai</span>` })}
+    ${kpi({ icon: 'alert', color: 'var(--bad)', label: 'Terlambat', value: fmtN(sm.terlambat), sub: sm.terlambat ? '<span>Lewat tenggat, belum selesai</span>' : '<span>Tidak ada yang terlambat</span>' })}
+    ${kpi({ icon: 'calendar', color: 'var(--warn)', label: 'Jatuh Tempo ≤ 3 Hari', value: fmtN(sm.hariIni + sm.segera), sub: `<span>${fmtN(sm.hariIni)} hari ini · ${fmtN(sm.segera)} dalam 1–3 hari</span>` })}
+  </div>
+  <div class="grid2 even">${tlRekap('Per Aspek', r.perAspek)}${tlRekap('Per PIC', r.perPic)}</div>
+  <div class="card">
+    <div class="toolbar"><input class="input grow" id="tlQ" placeholder="Cari agenda / PIC…" value="${esc(S.tlQ)}">
+      <select class="select" id="tlAspek" style="max-width:190px"><option value="">Semua aspek</option>${aspeks.map(a => `<option ${a === S.tlAspek ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+      <div class="tabs">${[['all', 'Semua'], ['open', 'Belum selesai'], ['late', 'Terlambat'], ['done', 'Selesai']].map(([v, l]) => `<button data-act="tlFilter" data-v="${v}" class="${S.tlF === v ? 'on' : ''}">${l} (${cnt(v)})</button>`).join('')}</div></div>
+    <div id="tlTable"></div></div>`;
+  wireProg();
+  $('#tlQ').oninput = e => { S.tlQ = e.target.value; drawTlTable(); };
+  $('#tlAspek').onchange = e => { S.tlAspek = e.target.value; drawTlTable(); };
+  drawTlTable();
+}
+function drawTlTable() {
+  const list = tlFiltered();
+  if (!list.length) return $('#tlTable').innerHTML = '<div class="empty">Tidak ada agenda yang cocok.</div>';
+  $('#tlTable').innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:980px"><thead><tr><th>Tenggat</th><th>Aspek</th><th>Agenda</th><th>PIC</th><th>Status</th><th>Evidence</th><th></th></tr></thead><tbody>${list.map(it => `<tr>
+    <td style="white-space:nowrap"><span class="dt1">${fmtDate(it.tenggat)}</span>${it.diundur ? `<span class="dt2">Diundur dari ${fmtDate(it.tenggatAwal)}</span>` : ''}</td>
+    <td>${esc(it.aspek)}</td>
+    <td class="nm"><b style="white-space:pre-line;font-weight:600">${esc(it.agenda)}</b>${it.catatan ? `<span style="white-space:pre-line">${esc(it.catatan)}</span>` : ''}${it.eventNama ? `<span>${ic('users', 13)} ${fmtN(it.hadir || 0)} hadir · ${esc(it.eventNama)}</span>` : ''}</td>
+    <td>${it.pic ? esc(it.pic) : '<span class="muted">—</span>'}</td>
+    <td>${tlStatusPill(it)}<div style="margin-top:5px">${tlTimingNote(it)}</div>${it.tanggalSelesai ? `<span class="dt2">Selesai ${fmtDate(it.tanggalSelesai)}</span>` : ''}</td>
+    <td>${(() => { const n = (it.lampiran || []).length, need = it.state === 'selesai' && !n; return `<button class="btn sm" data-act="tlEvid" data-id="${esc(it.id)}" title="${need ? 'Belum ada evidence' : 'Lihat / tambah evidence'}"${need ? ' style="color:var(--warn)"' : ''}>${ic('clip', 15)}${n ? fmtN(n) : 'Tambah'}</button>`; })()}</td>
+    <td><div class="acts">${it.status !== 'Selesai' && it.status !== 'Dibatalkan' ? `<button class="btn sm" data-act="tlDone" data-id="${esc(it.id)}" title="Tandai selesai">${ic('check', 15)}Selesai</button>` : ''}<button class="btn sm icon" data-act="tlEdit" data-id="${esc(it.id)}" title="Edit">${ic('edit', 15)}</button><button class="btn sm icon danger" data-act="tlDel" data-id="${esc(it.id)}" title="Hapus">${ic('trash', 15)}</button></div></td></tr>`).join('')}</tbody></table></div>`;
+}
+/* ---------- Evidence / lampiran agenda ---------- */
+const EV_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt', 'zip'];
+const EV_MAX = 8 * 1024 * 1024, EV_MAXN = 10;
+const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const fileToB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Gagal membaca file')); r.readAsDataURL(f); });
+async function evShrink(file) {        // foto besar diperkecil (maks 1800px, JPEG) supaya upload cepat
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 1.2e6 || !window.createImageBitmap) return file;
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+    if (blob && blob.size < file.size) return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch (e) {}
+  return file;
+}
+const tlItem = id => S.tl && S.tl.items.find(x => x.id === id);
+function evListHtml(it) {
+  const l = it.lampiran || [];
+  if (!l.length) return '<div class="empty" style="padding:18px 8px">Belum ada evidence untuk agenda ini.</div>';
+  return `<div class="tblwrap"><table class="tbl"><tbody>${l.map(x => `<tr><td class="nm"><b style="word-break:break-word"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info)">${ic(x.t === 'link' ? 'open' : 'clip', 14)} ${esc(x.name)}</a></b><span>${x.t === 'link' ? 'Link' : fmtBytes(x.size || 0)} · ${esc(x.at || '')}</span></td>
+    <td style="width:1%"><button class="btn sm icon danger" data-act="tlEvDel" data-fid="${esc(x.id)}" title="Hapus lampiran" aria-label="Hapus lampiran">${ic('trash', 15)}</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+function evidRedraw() {
+  const it = tlItem(S.tlEv); if (!it) return;
+  if ($('#evList')) { $('#evList').innerHTML = evListHtml(it); $('#evCount').textContent = `${(it.lampiran || []).length}/${EV_MAXN}`; }
+  if (S.view === 'timeline') renderTimeline();     // perbarui tabel & kartu di belakang modal
+}
+function evidModal(id) {
+  const it = tlItem(id); if (!it) return; S.tlEv = id;
+  openModal(`<div class="modal" style="max-width:640px"><div class="modal-h"><h3>${ic('clip', 18)} Evidence / Lampiran</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+    <div class="modal-b">
+      <p style="margin:0"><b style="white-space:pre-line;font-weight:600">${esc(it.agenda.split('\n')[0])}</b><br><span class="muted">${esc(it.aspek)} · ${esc(it.pic || 'tanpa PIC')} · tenggat ${fmtDate(it.tenggat)}</span></p>
+      <div class="field"><label>Lampiran <span class="muted" id="evCount"></span></label><div id="evList"></div></div>
+      <div class="field"><label for="evFile">Unggah file</label><input class="input" type="file" id="evFile" multiple accept=".${EV_EXT.join(',.')}">
+        <span class="hint">Foto, PDF, Word, Excel, PowerPoint, CSV, TXT, ZIP. Maks ${EV_MAX / 1048576} MB per file, ${EV_MAXN} lampiran per agenda. Foto besar otomatis diperkecil. File disimpan di Google Drive.</span></div>
+      <div class="field"><label>Atau tambah link</label>
+        <div class="toolbar" style="margin:0"><input class="input" id="evLinkName" placeholder="Nama (opsional)" style="max-width:190px"><input class="input grow" id="evLinkUrl" placeholder="https://… (Drive, Docs, Sheets, dll)"><button class="btn" data-act="tlEvLink">${ic('plus', 16)}Tambah</button></div></div>
+      <div id="evMsg" class="hint"></div></div>
+    <div class="modal-f"><button class="btn primary" data-act="closeModal">Selesai</button></div></div>`);
+  $('#evCount').textContent = `${(it.lampiran || []).length}/${EV_MAXN}`;
+  $('#evList').innerHTML = evListHtml(it);
+  $('#evFile').onchange = async e => {
+    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+    const msg = $('#evMsg'); let ok = 0;
+    for (let i = 0; i < files.length; i++) {
+      let f = files[i]; const ext = (f.name.match(/\.([a-z0-9]{1,5})$/i) || [])[1];
+      const cur = tlItem(id); if (!cur) return;
+      if ((cur.lampiran || []).length >= EV_MAXN) { msg.innerHTML = `<b style="color:var(--bad)">Maksimal ${EV_MAXN} lampiran per agenda.</b>`; break; }
+      if (!ext || !EV_EXT.includes(ext.toLowerCase())) { toast(`${f.name}: jenis file tidak diizinkan`, 'bad'); continue; }
+      msg.textContent = `Mengunggah ${i + 1}/${files.length}: ${f.name}…`;
+      try {
+        f = await evShrink(f);
+        if (f.size > EV_MAX) { toast(`${f.name}: maksimal ${EV_MAX / 1048576} MB`, 'bad'); continue; }
+        const r = await adm('uploadEvidence', { id, name: f.name, data: await fileToB64(f) }, { timeout: 120000 });
+        cur.lampiran = r.lampiran; ok++; evidRedraw();
+      } catch (err) { toast(`${f.name}: ${err.message}`, 'bad'); }
+    }
+    if ($('#evMsg')) $('#evMsg').innerHTML = ok ? `<b style="color:var(--ok)">${ok} file terunggah.</b>` : '';
+  };
+}
+
+function tlProgForm(pg) {
+  const e = pg || { nama: '', deskripsi: '', mulai: '', selesai: '', status: 'Aktif' };
+  openModal(`<div class="modal"><div class="modal-h"><h3>${pg ? 'Edit Program' : 'Program Baru'}</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+  <form id="tlpf"><div class="modal-b">
+    <div class="field"><label>Nama Program *</label><input class="input" name="nama" required maxlength="120" value="${esc(e.nama)}" placeholder="contoh: Onboarding Karyawan Baru Q1 2027"></div>
+    <div class="field"><label>Deskripsi</label><input class="input" name="deskripsi" maxlength="300" value="${esc(e.deskripsi)}" placeholder="opsional, mis. tujuan atau penanggung jawab program"></div>
+    <div class="two"><div class="field"><label>Periode Mulai (DD-MM-YYYY)</label>${dateField('mulai', e.mulai)}</div><div class="field"><label>Periode Selesai (DD-MM-YYYY)</label>${dateField('selesai', e.selesai)}</div></div>
+    <div class="field"><label>Status</label><select class="select" name="status"><option value="Aktif" ${e.status === 'Aktif' ? 'selected' : ''}>Aktif</option><option value="Arsip" ${e.status === 'Arsip' ? 'selected' : ''}>Arsip (selesai / tidak dipantau lagi)</option></select></div>
+    ${pg ? '' : '<span class="hint">Program baru mulai kosong. Tambah agendanya setelah program dibuat.</span>'}
+    <div id="tlpErr"></div></div>
+  <div class="modal-f">${pg ? `<button type="button" class="btn danger" data-act="tlProgDel" style="margin-right:auto">${ic('trash', 15)}Hapus</button>` : ''}<button type="button" class="btn" data-act="closeModal">Batal</button><button class="btn primary" type="submit" id="tlpSave">Simpan</button></div></form></div>`);
+  $('#tlpf').onsubmit = async ev => {
+    ev.preventDefault();
+    const fd = Object.fromEntries(new FormData(ev.target).entries());
+    const bad = m => { $('#tlpErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(m)}</div></div>`; };
+    for (const k of ['mulai', 'selesai']) { const t = (fd[k] || '').trim(); fd[k] = t ? parseDmy(t) : ''; if (t && !fd[k]) return bad('Tanggal tidak valid. Gunakan format DD-MM-YYYY.'); }
+    const b = $('#tlpSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+    try {
+      const r = await adm('saveProgram', { program: { ...fd, id: pg ? pg.id : '' } });
+      S.tlProg = r.id; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = '';
+      closeModal(); toast(pg ? 'Program diperbarui' : 'Program dibuat', 'ok'); loadTimeline();
+    } catch (err) { bad(err.message); b.disabled = false; b.textContent = 'Simpan'; }
+  };
+}
+function tlForm(it) {
+  const e = it || { tenggat: S.tl.today, aspek: '', agenda: '', pic: '', status: 'Belum Mulai', tanggalSelesai: '', catatan: '', eventId: '' };
+  const aspeks = [...new Set([...TL_ASPEK, ...S.tl.items.map(x => x.aspek)])];
+  openModal(`<div class="modal"><div class="modal-h"><h3>${it ? 'Edit Agenda' : 'Tambah Agenda'}</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+  <form id="tlf"><div class="modal-b">
+    <div class="field"><label>Agenda *</label><textarea class="input" name="agenda" rows="3" required placeholder="contoh: Sosialisasi sistem Holding">${esc(e.agenda)}</textarea></div>
+    <div class="two"><div class="field"><label>Aspek *</label><input class="input" name="aspek" list="tlAspekList" value="${esc(e.aspek)}" required placeholder="Struktur / Strategi / …"><datalist id="tlAspekList">${aspeks.map(a => `<option value="${esc(a)}">`).join('')}</datalist></div>
+      <div class="field"><label>PIC</label><input class="input" name="pic" value="${esc(e.pic)}" placeholder="contoh: HR & Pak Hendra"></div></div>
+    <div class="two"><div class="field"><label>Tenggat * (DD-MM-YYYY)</label>${dateField('tenggat', e.tenggat)}</div>
+      <div class="field"><label>Status</label><select class="select" name="status">${TL_STATUS.map(s => `<option ${s === e.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div></div>
+    ${it && it.diundur ? `<span class="hint" style="margin-top:-6px">Tenggat awal: <b>${fmtDate(it.tenggatAwal)}</b> (tetap tersimpan untuk laporan).</span>` : ''}
+    <div class="field"><label>Tanggal Selesai (DD-MM-YYYY)</label>${dateField('tanggalSelesai', e.tanggalSelesai)}<span class="hint">Boleh dikosongkan: otomatis hari ini saat status Selesai.</span></div>
+    <div class="field"><label>Catatan / bukti keterlaksanaan</label><textarea class="input" name="catatan" rows="2" placeholder="opsional, mis. hasil rapat, link dokumen">${esc(e.catatan)}</textarea></div>
+    <div class="field"><label>Tautkan ke Event Presensi (opsional)</label><select class="select" name="eventId"><option value="">— tidak ditautkan —</option>${S.tl.events.map(ev => `<option value="${esc(ev.id)}" ${ev.id === e.eventId ? 'selected' : ''}>${esc(ev.nama)} (${fmtDate(ev.tanggalMulai)})</option>`).join('')}</select><span class="hint">Untuk agenda sosialisasi/training: jumlah peserta yang hadir ikut tampil di laporan.</span></div>
+    <div id="tlErr"></div></div>
+  <div class="modal-f"><button type="button" class="btn" data-act="closeModal">Batal</button><button class="btn primary" type="submit" id="tlSave">Simpan</button></div></form></div>`);
+  $('#tlf').onsubmit = async ev => {
+    ev.preventDefault();
+    const fd = Object.fromEntries(new FormData(ev.target).entries());
+    const bad = m => { $('#tlErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(m)}</div></div>`; };
+    fd.tenggat = parseDmy(fd.tenggat);
+    if (!fd.tenggat) return bad('Tenggat tidak valid. Gunakan format DD-MM-YYYY, contoh 21-12-2026.');
+    const ts = (fd.tanggalSelesai || '').trim(); fd.tanggalSelesai = ts ? parseDmy(ts) : '';
+    if (ts && !fd.tanggalSelesai) return bad('Tanggal selesai tidak valid. Gunakan format DD-MM-YYYY.');
+    const b = $('#tlSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+    try { await adm('saveTimeline', { item: { ...fd, id: it ? it.id : '', programId: it ? it.programId : S.tlProg } }); closeModal(); toast(it ? 'Agenda diperbarui' : 'Agenda ditambahkan', 'ok'); loadTimeline(); }
+    catch (err) { bad(err.message); b.disabled = false; b.textContent = 'Simpan'; }
+  };
+}
+function tlExport() {
+  const r = S.tl; if (!r || !r.items.length) return toast('Belum ada data untuk diexport', 'bad');
+  const stText = it => ({ selesai: it.tepatWaktu === true ? 'Selesai tepat waktu' : it.tepatWaktu === false ? 'Selesai melewati tenggat awal' : 'Selesai', terlambat: `Terlambat ${it.telatHari} hari`, hari_ini: 'Jatuh tempo hari ini', segera: `Jatuh tempo H-${it.sisa}`, berjalan: 'Berjalan', batal: 'Dibatalkan' }[it.state]);
+  const sm = r.summary, g = (n, l) => l.map(x => [n, x.k, x.total, x.selesai, x.terlambat, x.total ? Math.round(x.selesai / x.total * 100) : 0]);
+  const sheets = [
+    { name: 'Timeline', head: ['Tenggat', 'Aspek', 'Agenda', 'PIC', 'Status', 'Keterangan Waktu', 'Tenggat Awal', 'Tanggal Selesai', 'Catatan', 'Event Tertaut', 'Hadir (orang)', 'Jumlah Evidence', 'Evidence (link)'],
+      rows: r.items.map(it => [fmtDate(it.tenggat), it.aspek, it.agenda, it.pic, it.status, stText(it), fmtDate(it.tenggatAwal), it.tanggalSelesai ? fmtDate(it.tanggalSelesai) : '', it.catatan, it.eventNama || '', it.hadir ?? '', (it.lampiran || []).length, (it.lampiran || []).map(x => `${x.name}: ${x.url}`).join('\n')]),
+      widths: [13, 16, 60, 26, 14, 28, 14, 15, 36, 32, 12, 12, 70], money: [] },
+    { name: 'Ringkasan', head: ['Kelompok', 'Nama', 'Total Agenda', 'Selesai', 'Terlambat', 'Keterlaksanaan (%)'],
+      rows: [['Keseluruhan', r.program.nama, sm.total, sm.selesai, sm.terlambat, sm.pct], ...g('Aspek', r.perAspek), ...g('PIC', r.perPic)],
+      widths: [16, 34, 14, 10, 12, 20], money: [] }
+  ];
+  saveBlob(xlsxBook(sheets), `laporan-keterlaksanaan-${safeName(r.program.nama) || 'timeline'}-${fmtDate(jktToday())}.xlsx`);
 }
 
 function errView(e, retry) {
@@ -4082,6 +4303,38 @@ const ACTIONS = {
   range: d => { S.range = d.v; $$('#rangeTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === d.v)); drawMainChart(); },
   evFilter: d => { S.evFilter = d.v; renderEvents(); },
   newEvent: () => eventForm(null),
+  tlNew: () => tlForm(null),
+  tlProgNew: () => tlProgForm(null),
+  tlProgEdit: () => tlProgForm(S.tl.program),
+  tlProgDel: async () => {
+    const pg = S.tl.program;
+    if (!await confirmBox('Hapus program?', `Program <b>${esc(pg.nama)}</b> akan dihapus. Hanya bisa jika sudah tidak punya agenda; kalau masih dipakai sebagai arsip, pilih status Arsip saja.`)) return;
+    try { await adm('deleteProgram', { id: pg.id }); S.tlProg = ''; toast('Program dihapus', 'ok'); loadTimeline(); } catch (e) { toast(e.message, 'bad'); }
+  },
+  tlEvid: d => evidModal(d.id),
+  tlEvLink: async () => {
+    const it = tlItem(S.tlEv), url = $('#evLinkUrl').value.trim(); if (!it) return;
+    if (!/^https?:\/\/\S+$/i.test(url)) return toast('Link harus diawali http:// atau https://', 'bad');
+    try { const r = await adm('addEvidenceLink', { id: it.id, name: $('#evLinkName').value.trim(), url }); it.lampiran = r.lampiran; $('#evLinkUrl').value = ''; $('#evLinkName').value = ''; evidRedraw(); toast('Link ditambahkan', 'ok'); } catch (e) { toast(e.message, 'bad'); }
+  },
+  tlEvDel: async d => {
+    const it = tlItem(S.tlEv); if (!it) return; const x = (it.lampiran || []).find(y => y.id === d.fid);
+    const yes = await confirmBox('Hapus lampiran?', `<b>${esc(x ? x.name : 'Lampiran')}</b> akan dihapus${x && x.t === 'file' ? ' (file dipindah ke Sampah Google Drive)' : ''}.`);
+    if (yes) { try { const r = await adm('deleteEvidence', { id: it.id, evId: d.fid }); it.lampiran = r.lampiran; toast('Lampiran dihapus', 'ok'); } catch (e) { toast(e.message, 'bad'); } }
+    evidModal(it.id); evidRedraw();      // konfirmasi menutup modal evidence, buka lagi
+  },
+  tlEdit: d => { const it = S.tl.items.find(x => x.id === d.id); if (it) tlForm(it); },
+  tlFilter: d => { S.tlF = d.v; renderTimeline(); },
+  tlExport: () => tlExport(),
+  tlDone: async d => { try { await adm('setTimelineStatus', { id: d.id, status: 'Selesai' }); toast('Ditandai selesai', 'ok'); loadTimeline(); } catch (e) { toast(e.message, 'bad'); } },
+  tlDel: async d => {
+    const it = S.tl.items.find(x => x.id === d.id); if (!await confirmBox('Hapus agenda?', `Agenda <b>${esc(it ? it.agenda.split('\n')[0] : d.id)}</b> akan dihapus dari sheet Timeline. File evidence di Google Drive tidak ikut dihapus.`)) return;
+    try { await adm('deleteTimeline', { id: d.id }); toast('Agenda dihapus', 'ok'); loadTimeline(); } catch (e) { toast(e.message, 'bad'); }
+  },
+  tlSeed: async () => {
+    if (!await confirmBox('Muat agenda dari PDF?', 'Menambahkan 19 agenda Kepala Cabang (8–31 Desember 2026) ke program ini, lengkap dengan tenggat, PIC, dan status dari dokumen. Status bisa diubah setelahnya.', 'Muat')) return;
+    try { const r = await adm('seedTimeline', { programId: S.tlProg }); toast(`${fmtN(r.count)} agenda dimuat`, 'ok'); loadTimeline(); } catch (e) { toast(e.message, 'bad'); }
+  },
   editEvent: d => { const ev = findEv(d.id) || (S.sum && S.sum.event); eventForm(ev); },
   qr: d => showQR(d.id),
   blast: d => blastModal('undangan', d.id),
