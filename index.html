@@ -3273,7 +3273,7 @@ function eventForm(ev) {
     <div class="field"><label>Pemateri / PIC</label><input class="input" name="pic" value="${esc(e.pic)}"></div>
     <div class="field"><label>Daftar Peserta (opsional)</label>
       <input class="input" type="file" id="evRoster" accept=".xlsx,.csv,.txt">
-      <span class="hint" id="evRosterInfo">Excel/CSV dengan kolom username, nama, company, departement, designation (opsional: no_hp, email untuk blast undangan &amp; kirim QR). Dipakai untuk mengetahui siapa yang tidak hadir &amp; menghitung denda. Kosongkan jika cukup target jumlah orang. <button type="button" class="btn sm" data-act="tplRoster" style="margin-left:4px">Unduh template</button></span></div>
+      <span class="hint" id="evRosterInfo">Excel/CSV dengan kolom username, nama, company, departement, designation (no_hp &amp; email opsional; kalau kosong diambil dari sheet “Kontak Peserta”). Cukup kolom username pun bisa. Dipakai untuk mengetahui siapa yang tidak hadir &amp; menghitung denda. Kosongkan jika cukup target jumlah orang. <button type="button" class="btn sm" data-act="tplRoster" style="margin-left:4px">Unduh template</button></span></div>
     <div class="field"><label>Status Presensi</label><select class="select" name="status"><option value="Aktif" ${e.status === 'Aktif' ? 'selected' : ''}>Aktif (QR bisa dipakai)</option><option value="Ditutup" ${e.status === 'Ditutup' ? 'selected' : ''}>Ditutup</option></select>
       <span class="hint">Presensi hanya diterima pada rentang tanggal mulai–selesai selama status Aktif.</span></div>
     <div id="evErr"></div></div>
@@ -3940,7 +3940,7 @@ async function showKpi(key) {
 /* =====================================================================
    ADMIN — Blast Undangan & Kirim QR Presensi
    Kirim lewat WhatsApp (wa.me) / Email (mailto) langsung dari perangkat admin.
-   Kontak (no_hp, email) diambil dari Daftar Peserta event (kolom no_hp & email saat upload peserta).
+   Kontak diambil dari sheet "Kontak Peserta" di spreadsheet (Username | Nama Lengkap | No HP | Email).
    ===================================================================== */
 const BLAST_TPL = {
   undangan: {
@@ -3982,8 +3982,8 @@ async function blastModal(mode, id) {
     <div class="modal-b">
       <p style="margin:0" id="blHead"></p>
       ${warn ? `<div class="banner ${/^Pastikan/.test(warn) ? 'warn' : 'bad'}">${ic('alert', 16)}<div>${esc(warn)} Link yang dikirim ke peserta harus alamat publik. Atur di menu <b>QR</b> &rarr; Alamat halaman presensi.</div></div>` : ''}
-      <div class="field"><label>Penerima (dari Daftar Peserta event)</label>
-        <div class="head-actions"><span class="hint" id="blStat"></span><button class="btn sm" data-act="blRoster">${ic('upload', 15)}Upload / Ganti Daftar Peserta</button><button class="btn sm" data-act="tplRoster">${ic('download', 15)}Template</button></div>
+      <div class="field"><label>Penerima</label>
+        <div class="head-actions"><span class="hint" id="blStat"></span><button class="btn sm" data-act="blRoster">${ic('upload', 15)}Upload Daftar Peserta Event</button></div>
         <div id="blWarn"></div></div>
       <div class="field"><label for="blMsg">Isi pesan</label><textarea class="input" id="blMsg" rows="9">${esc(S.blast.msg)}</textarea>
         <span class="hint">Variabel: <code>{nama}</code> <code>{agenda}</code> <code>{tanggal}</code> <code>{jam}</code> <code>{lokasi}</code> <code>{pemateri}</code> <code>{link}</code>. Di WhatsApp, *teks* jadi tebal.</span></div>
@@ -4001,10 +4001,10 @@ async function blastModal(mode, id) {
   $('#blQ').oninput = e => { S.blast.q = e.target.value; blastDraw(); };
   blastDraw();
   try {
-    const r = await adm('eventFines', { id });
+    const r = await adm('blastRecipients', { id });
     if (!S.blast || S.blast.id !== id || S.blast.mode !== mode) return;
-    S.blast.ev = r.event; S.blast.rosterCount = r.rosterCount;
-    S.contacts = r.persons.filter(p => p.inRoster && (p.hp || p.email)).map(p => ({ username: p.username, nama: p.nama, hp: normHp(p.hp), email: validEmail(p.email || '') ? p.email : '' })).filter(c => c.hp || c.email);
+    S.blast.ev = r.event; S.blast.src = r.source; S.blast.total = r.total; S.blast.rosterCount = r.rosterCount; S.blast.kontakCount = r.kontakCount;
+    S.contacts = r.contacts.map(c => ({ username: c.username, nama: c.nama, hp: normHp(c.hp), email: validEmail(c.email || '') ? c.email : '' })).filter(c => c.hp || c.email);
   } catch (e) { toast(e.message, 'bad'); }
   if (S.blast) { S.blast.loading = false; blastDraw(); }
 }
@@ -4016,12 +4016,13 @@ function blastDraw(onlyPrev) {
   if (onlyPrev) return;
   const sent = blastSent(), nWa = cs.filter(c => c.hp).length, nEm = cs.filter(c => c.email).length;
   const doneWa = cs.filter(c => c.hp && sent.has('wa:' + blastKey(c))).length, left = nWa - doneWa;
-  $('#blStat').innerHTML = S.blast.loading ? 'Memuat daftar peserta…' : cs.length ? `<b>${fmtN(cs.length)}</b> kontak · ${fmtN(nWa)} WhatsApp · ${fmtN(nEm)} email · terkirim WA ${fmtN(doneWa)}/${fmtN(nWa)}` : '0 kontak';
-  $('#blWarn').innerHTML = S.blast.loading || cs.length ? '' : `<div class="banner warn">${ic('alert', 16)}<div>${S.blast.rosterCount ? `Daftar peserta (${fmtN(S.blast.rosterCount)} orang) belum punya no HP / email.` : 'Daftar peserta event ini belum diupload.'} Upload Excel/CSV daftar peserta dengan kolom tambahan <code>no_hp</code> dan <code>email</code>.</div></div>`;
+  const srcTxt = S.blast.src === 'roster' ? `Daftar peserta event (${fmtN(S.blast.rosterCount)} orang)` : 'Semua orang di sheet “Kontak Peserta”';
+  $('#blStat').innerHTML = S.blast.loading ? 'Memuat penerima…' : `${srcTxt} · <b>${fmtN(cs.length)}</b> bisa dikirim · ${fmtN(nWa)} WhatsApp · ${fmtN(nEm)} email · terkirim WA ${fmtN(doneWa)}/${fmtN(nWa)}`;
+  $('#blWarn').innerHTML = S.blast.loading || cs.length ? '' : `<div class="banner warn">${ic('alert', 16)}<div>${!S.blast.kontakCount && !S.blast.rosterCount ? 'Sheet <b>Kontak Peserta</b> di spreadsheet masih kosong.' : S.blast.src === 'roster' ? 'Username di daftar peserta event ini tidak ada yang ketemu di sheet <b>Kontak Peserta</b>, atau no HP / email-nya kosong.' : 'Sheet <b>Kontak Peserta</b> belum punya no HP / email yang valid.'} Isi sheet itu dengan kolom <code>Username</code>, <code>Nama Lengkap</code>, <code>No HP</code>, <code>Email</code>.</div></div>`;
   const b = $('#blWaNext'); b.disabled = !nWa;
   b.innerHTML = `${ic('send', 16)}${doneWa ? (left ? `Kirim Berikutnya (${fmtN(left)} lagi)` : 'Semua Terkirim') : 'Mulai Blast WhatsApp'}`;
   const q = (S.blast.q || '').toLowerCase(), rows = cs.map((c, i) => ({ c, i })).filter(({ c }) => !q || (c.nama + ' ' + c.username + ' ' + c.hp + ' ' + c.email).toLowerCase().includes(q));
-  if (!rows.length) return $('#blTbl').innerHTML = `<div class="empty">${cs.length ? 'Tidak ada kontak yang cocok.' : 'Belum ada kontak. Upload daftar peserta yang berisi kolom no_hp / email.'}</div>`;
+  if (!rows.length) return $('#blTbl').innerHTML = `<div class="empty">${cs.length ? 'Tidak ada kontak yang cocok.' : 'Belum ada kontak yang bisa dikirim. Isi sheet “Kontak Peserta” di spreadsheet.'}</div>`;
   const lim = 200;
   $('#blTbl').innerHTML = `<div class="pop-wrap"><table class="tbl"><thead><tr><th>Nama</th><th>No HP</th><th>Email</th><th>Status</th><th></th></tr></thead><tbody>${rows.slice(0, lim).map(({ c, i }) => {
     const k = blastKey(c), w = sent.has('wa:' + k), m = sent.has('em:' + k);
