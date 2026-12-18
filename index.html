@@ -4371,7 +4371,7 @@ function blastSent() { const k = S.blast.mode + ':' + S.blast.id; S.blastSent = 
 const waUrl = (hp, text) => `https://wa.me/${hp}?text=${encodeURIComponent(text)}`;
 
 async function blastModal(mode, id) {
-  const T = BLAST_TPL[mode]; S.blast = { mode, id, q: '', msg: T.text, ev: null, rosterCount: 0, loading: true }; S.contacts = [];
+  const T = BLAST_TPL[mode]; S.blast = { mode, id, q: '', msg: T.text, ev: null, rosterCount: 0, loading: true, sync: mode === 'undangan', pend: new Map() }; S.contacts = [];
   const warn = mode === 'qr' ? baseWarn(publicBase()) : '';
   openModal(`<div class="modal" style="max-width:960px"><div class="modal-h"><h3>${ic(T.ic, 18)} ${T.title}</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
     <div class="modal-b">
@@ -4380,6 +4380,8 @@ async function blastModal(mode, id) {
       <div class="field"><label>Penerima</label>
         <div class="head-actions"><span class="hint" id="blStat"></span><button class="btn sm" data-act="blRoster">${ic('upload', 15)}Upload Daftar Peserta Event</button></div>
         <div id="blWarn"></div></div>
+      ${mode === 'undangan' ? `<div class="field"><label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600"><input type="checkbox" id="blSyncOn" checked> Jadikan penerima undangan sebagai Daftar Peserta &amp; Target Peserta</label>
+        <span class="hint">Setiap orang yang diundang dari sini otomatis masuk Daftar Peserta event ini, dan jumlahnya menjadi Target Peserta. Daftar Peserta juga dipakai untuk menghitung <b>Denda Tidak Hadir</b>.</span><span class="hint" id="blSync"></span></div>` : ''}
       <div class="field"><label for="blMsg">Isi pesan</label><textarea class="input" id="blMsg" rows="9">${esc(S.blast.msg)}</textarea>
         <span class="hint">Variabel: <code>{nama}</code> <code>{agenda}</code> <code>{tanggal}</code> <code>{jam}</code> <code>{lokasi}</code> <code>{pemateri}</code> <code>{link}</code>. Di WhatsApp, *teks* jadi tebal.</span></div>
       <div class="field"><label>Pratinjau</label><div id="blPrev" style="white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;font-size:13px;max-height:200px;overflow:auto"></div></div>
@@ -4394,6 +4396,7 @@ async function blastModal(mode, id) {
       <div id="blTbl"><div class="skel" style="height:120px"></div></div></div></div>`);
   $('#blMsg').oninput = e => { S.blast.msg = e.target.value; blastDraw(true); };
   $('#blQ').oninput = e => { S.blast.q = e.target.value; blastDraw(); };
+  if ($('#blSyncOn')) $('#blSyncOn').onchange = e => { S.blast.sync = e.target.checked; if (!e.target.checked) S.blast.pend.clear(); };
   blastDraw();
   try {
     const r = await adm('blastRecipients', { id });
@@ -4426,19 +4429,36 @@ function blastDraw(onlyPrev) {
       <td><div class="acts">${c.hp ? `<button class="btn sm" data-act="blWaOne" data-i="${i}">WA</button>` : ''}${c.email ? `<button class="btn sm" data-act="blMailOne" data-i="${i}">Email</button>` : ''}</div></td></tr>`;
   }).join('')}</tbody></table></div>${rows.length > lim ? `<p class="hint">Menampilkan ${lim} dari ${fmtN(rows.length)} (pakai pencarian untuk menyaring).</p>` : ''}`;
 }
+function blastSyncQueue(b, list) {      // catat yang baru diundang ke Daftar Peserta + Target (digabung, dikirim 1x setelah jeda singkat)
+  if (!b || b.mode !== 'undangan' || !b.sync) return;
+  list.forEach(c => { if (c && c.username) b.pend.set(c.username, c); });
+  clearTimeout(b.syncT); b.syncT = setTimeout(() => blastSyncFlush(b), 800);
+}
+async function blastSyncFlush(b) {
+  if (!b.pend.size) return;
+  const people = [...b.pend.values()].map(c => ({ username: c.username, nama: c.nama, hp: c.hp, email: c.email })); b.pend = new Map();
+  try {
+    const r = await adm('inviteSync', { id: b.id, people });
+    S.events = null; if (S.blast === b) b.rosterCount = r.rosterCount;
+    const el = $('#blSync'); if (el && S.blast === b) el.innerHTML = `<b style="color:var(--ok)">Tercatat:</b> Daftar Peserta ${fmtN(r.rosterCount)} orang · Target Peserta ${fmtN(r.target)}${r.added ? ` (+${fmtN(r.added)} baru)` : ''}`;
+  } catch (e) {
+    people.forEach(p => b.pend.set(p.username, p));      // coba lagi pada klik berikutnya
+    toast('Gagal mencatat ke Daftar Peserta: ' + e.message, 'bad');
+  }
+}
 function blastWa(c) {
-  const sent = blastSent(); sent.add('wa:' + blastKey(c));
+  const sent = blastSent(); sent.add('wa:' + blastKey(c)); blastSyncQueue(S.blast, [c]);
   window.open(waUrl(c.hp, blastMsg(c)), '_blank', 'noopener'); blastDraw();
 }
 function blastMailOne(c) {
-  blastSent().add('em:' + blastKey(c));
+  blastSent().add('em:' + blastKey(c)); blastSyncQueue(S.blast, [c]);
   location.href = `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(blastSubj(c))}&body=${encodeURIComponent(blastMsg(c))}`; blastDraw();
 }
 function blastMailAll() {
   const list = (S.contacts || []).filter(c => c.email);
   if (!list.length) return toast('Belum ada email penerima', 'bad');
   if (list.length > 80) return toast('Terlalu banyak untuk BCC (maks 80). Kirim per orang lewat tombol Email di tabel, atau pakai mail merge.', 'bad');
-  const s = blastSent(); list.forEach(c => s.add('em:' + blastKey(c)));
+  const s = blastSent(); list.forEach(c => s.add('em:' + blastKey(c))); blastSyncQueue(S.blast, list);
   location.href = `mailto:?bcc=${list.map(c => encodeURIComponent(c.email)).join(',')}&subject=${encodeURIComponent(blastSubj(null))}&body=${encodeURIComponent(blastMsg(null))}`;
   blastDraw();
 }
