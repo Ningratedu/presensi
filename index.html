@@ -217,6 +217,18 @@ textarea.input{resize:vertical;min-height:70px}
 .kpi .sub .neu{color:var(--muted);font-weight:600}
 .kpi.warn-c{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
 .kpi.ring{align-items:center;justify-content:center;text-align:center}
+.kpi.rp{gap:4px}
+.kpi.rp .sub{display:block;line-height:1.45}
+.kpi.rp .sub .d{display:block;min-height:2.9em}
+.kpi.rp .sub .tr{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;min-height:1.45em}
+.kpi .viz{margin-top:auto;padding-top:8px;height:46px;display:flex;flex-direction:column;justify-content:flex-end;gap:5px}
+.kpi .viz svg{display:block}
+.seg{display:flex;gap:2px;height:9px;border-radius:6px;overflow:hidden;background:var(--line)}
+.seg i{display:block;height:100%;min-width:0}
+.seg-l{display:flex;gap:10px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.seg-l span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:4px}
+.kpi[data-act=kpi]:hover{transform:translateY(-2px)}
+.kpi.ring .sub{min-height:2.9em;align-content:flex-start}
 .grid2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px}
 .grid2.even{grid-template-columns:repeat(2,minmax(0,1fr))}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
@@ -4283,19 +4295,39 @@ function trend(cur, prev, { unit = '', inv = false, neutral = false, fmt = fmtN 
   const cls = neutral ? 'neu' : ((inv ? diff < 0 : diff > 0) ? 'up' : 'down');
   return `<span class="${cls}">${diff > 0 ? '▲' : '▼'} ${fmt(Math.abs(diff))}${unit}</span><span>vs 30 hari lalu</span>`;
 }
+function rpDaily(R, fn) {
+  const m = {}; (R.events || []).forEach(e => { const k = e.tanggalMulai; m[k] = (m[k] || 0) + (fn(e) || 0); });
+  const out = []; let day = R.from;
+  for (let i = 0; i < 62 && day <= R.to; i++) { out.push(m[day] || 0); day = isoAdd(day, 1); }
+  return out;
+}
+function segBar(parts, legend) {
+  const tot = parts.reduce((a, x) => a + x.v, 0);
+  const bar = tot > 0 ? parts.filter(x => x.v > 0).map(x => `<i style="width:${(x.v / tot * 100).toFixed(1)}%;background:${x.c}"></i>`).join('') : '';
+  return `<div class="viz"><div class="seg" aria-hidden="true">${bar}</div><div class="seg-l">${legend.map(x => `<span style="--c:${x.c}">${x.t}</span>`).join('')}</div></div>`;
+}
+function rcard({ icon, color, label, k, value, detail, tr, viz, cls = '', valColor }) {
+  return `<div class="kpi rp${cls ? ' ' + cls : ''}" data-act="kpi" data-k="${k}" role="button" tabindex="0" aria-label="Rincian ${esc(label)}"><div class="kpi-top"><div><div class="lab">${label}</div><div class="val"${valColor ? ` style="color:${valColor}"` : ''}>${value}</div></div><div class="bub" style="background:color-mix(in srgb,${color} 16%,transparent);color:${color}">${ic(icon, 20)}</div></div><div class="sub"><span class="d">${detail}</span><div class="tr">${tr || ''}</div></div>${viz}</div>`;
+}
 function reportCards(d) {
   const R = d.report;
   if (!R) return `<div class="banner bad">${ic('alert')}<div>Backend (Code.gs) belum diperbarui, jadi kartu ringkasan belum bisa dihitung. Tempel kode dari <b>Code_tambahan.gs</b>, lalu Deploy → Manage deployments → Edit → New version.</div></div>`;
   const c = R.cur, p = R.prev;
   const evalBad = c.evalN > 0;
+  const evCol = evalBad ? 'var(--bad)' : 'var(--ok)';
+  const sEvent = rpDaily(R, e => 1), sDenda = rpDaily(R, e => e.dendaTotal);
+  const tepat = c.tepatPct == null ? [] : [{ v: c.tepatPct, c: 'var(--ok)' }, { v: 100 - c.tepatPct, c: 'var(--warn)' }];
+  const absen = c.absenBase ? [{ v: 100 - c.absenPct, c: 'var(--ok)' }, { v: c.absenPct, c: 'var(--bad)' }] : [];
+  const evl = c.evalBase ? [{ v: c.evalN, c: 'var(--bad)' }, { v: c.evalBase - c.evalN, c: 'var(--ok)' }] : [];
+  const dnd = [{ v: c.dendaTelat, c: 'var(--warn)' }, { v: c.dendaAbsen, c: 'var(--bad)' }, { v: c.dendaLain || 0, c: 'var(--s4)' }];
   return `<div class="sec-h"><b>Ringkasan 30 hari terakhir</b><span class="hint">${fmtDate(R.from)} s/d ${fmtDate(R.to)} · dibanding 30 hari sebelumnya · klik kartu untuk rincian</span></div>
   <div class="kpis">
-    ${kpi({ icon: 'calendar', color: 'var(--s2)', label: 'Event Terlaksana', k: 'rEvent', value: fmtN(c.terlaksana), sub: `<span>${fmtN(c.selesai)} selesai · ${fmtN(c.berjalan)} berjalan</span>${trend(c.terlaksana, p.terlaksana, { neutral: true })}` })}
+    ${rcard({ icon: 'calendar', color: 'var(--s2)', label: 'Event Terlaksana', k: 'rEvent', value: fmtN(c.terlaksana), detail: `${fmtN(c.selesai)} selesai · ${fmtN(c.berjalan)} berjalan`, tr: trend(c.terlaksana, p.terlaksana, { neutral: true }), viz: `<div class="viz">${spark(sEvent, 'var(--s2)')}</div>` })}
     <div class="kpi ring" data-act="kpi" data-k="rHadir" role="button" tabindex="0" aria-label="Rincian Tingkat Kehadiran"><div class="lab">Tingkat Kehadiran</div>${ringSvg(c.hadirPct)}<div class="sub" style="justify-content:center">${c.hadirPct == null ? '<span>Belum ada event selesai ber-target</span>' : `<span>${fmtN(c.hadirUnik)} dari ${fmtN(c.target)} target · ${fmtN(c.eventBertarget)} event</span>${trend(c.hadirPct, p.hadirPct, { unit: ' poin' })}`}</div></div>
-    ${kpi({ icon: 'clock', color: 'var(--ok)', label: 'Ketepatan Waktu', k: 'rTepat', value: c.tepatPct == null ? '—' : c.tepatPct + '%', sub: c.tepatPct == null ? '<span>Jam mulai event belum diisi</span>' : `<span>${fmtN(c.telat)} terlambat${c.telat ? ' · rata-rata ' + c.rataTelat + ' mnt' : ''}</span>${trend(c.tepatPct, p.tepatPct, { unit: ' poin' })}` })}
-    ${kpi({ icon: 'user', color: 'var(--s7)', label: 'Tidak Hadir', k: 'rAbsen', value: c.absenBase ? fmtN(c.absenOrang) : '—', sub: c.absenBase ? `<span>${c.absenPct}% dari ${fmtN(c.absenBase)} terundang</span>${trend(c.absenPct, p.absenPct, { unit: ' poin', inv: true })}` : '<span>Butuh Daftar Peserta di event</span>' })}
-    ${kpi({ icon: 'layers', color: 'var(--s4)', label: 'Estimasi Denda', k: 'rDenda', value: rpK(c.dendaTotal), sub: `<span>Telat ${rpK(c.dendaTelat)} · Absen ${rpK(c.dendaAbsen)}${c.dendaLain ? ' · Lain ' + rpK(c.dendaLain) : ''}</span>${trend(c.dendaTotal, p.dendaTotal, { inv: true, fmt: rpK })}` })}
-    <div class="kpi${evalBad ? ' warn-c' : ''}" data-act="kpi" data-k="rEval" role="button" tabindex="0" aria-label="Rincian Event Perlu Evaluasi"><div class="kpi-top"><div><div class="lab">Perlu Evaluasi</div><div class="val" style="color:${evalBad ? 'var(--bad)' : 'var(--ok)'}">${fmtN(c.evalN)}</div></div><div class="bub" style="background:color-mix(in srgb,${evalBad ? 'var(--bad)' : 'var(--ok)'} 16%,transparent);color:${evalBad ? 'var(--bad)' : 'var(--ok)'}">${ic(evalBad ? 'alert' : 'check', 20)}</div></div><div class="sub"><span>${c.evalBase ? `kehadiran &lt; ${R.ambang}% dari ${fmtN(c.evalBase)} event selesai` : 'Belum ada event selesai ber-target'}</span>${c.tanpaTarget ? `<span>${fmtN(c.tanpaTarget)} event belum ber-target</span>` : ''}</div></div>
+    ${rcard({ icon: 'clock', color: 'var(--ok)', label: 'Ketepatan Waktu', k: 'rTepat', value: c.tepatPct == null ? '—' : c.tepatPct + '%', detail: c.tepatPct == null ? 'Jam mulai event belum diisi' : `${fmtN(c.telat)} terlambat${c.telat ? ' · rata-rata ' + c.rataTelat + ' mnt' : ''}`, tr: c.tepatPct == null ? '' : trend(c.tepatPct, p.tepatPct, { unit: ' poin' }), viz: segBar(tepat, [{ c: 'var(--ok)', t: 'Tepat' }, { c: 'var(--warn)', t: 'Telat' }]) })}
+    ${rcard({ icon: 'user', color: 'var(--s7)', label: 'Tidak Hadir', k: 'rAbsen', value: c.absenBase ? fmtN(c.absenOrang) : '—', detail: c.absenBase ? `${c.absenPct}% dari ${fmtN(c.absenBase)} terundang` : 'Butuh Daftar Peserta di event', tr: c.absenBase ? trend(c.absenPct, p.absenPct, { unit: ' poin', inv: true }) : '', viz: segBar(absen, [{ c: 'var(--ok)', t: 'Hadir' }, { c: 'var(--bad)', t: 'Absen' }]) })}
+    ${rcard({ icon: 'layers', color: 'var(--s4)', label: 'Estimasi Denda', k: 'rDenda', value: rpK(c.dendaTotal), detail: `Telat ${rpK(c.dendaTelat)} · Absen ${rpK(c.dendaAbsen)}${c.dendaLain ? ' · Lain ' + rpK(c.dendaLain) : ''}`, tr: trend(c.dendaTotal, p.dendaTotal, { inv: true, fmt: rpK }), viz: `<div class="viz">${sDenda.some(v => v > 0) ? spark(sDenda, 'var(--s4)') : segBar([], [{ c: 'var(--warn)', t: 'Telat' }, { c: 'var(--bad)', t: 'Absen' }])}</div>` })}
+    ${rcard({ icon: evalBad ? 'alert' : 'check', color: evCol, label: 'Perlu Evaluasi', k: 'rEval', value: fmtN(c.evalN), valColor: evCol, cls: evalBad ? 'warn-c' : '', detail: c.evalBase ? `kehadiran &lt; ${R.ambang}% dari ${fmtN(c.evalBase)} event selesai` : 'Belum ada event selesai ber-target', tr: c.tanpaTarget ? `<span>${fmtN(c.tanpaTarget)} event belum ber-target</span>` : '', viz: segBar(evl, [{ c: 'var(--bad)', t: 'Perlu evaluasi' }, { c: 'var(--ok)', t: 'Aman' }]) })}
   </div>`;
 }
 
