@@ -213,6 +213,9 @@ textarea.input{resize:vertical;min-height:70px}
 .kpi .sub{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .up{color:var(--ok);font-weight:600}.down{color:var(--bad);font-weight:600}
 .kpis.k5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin:2px 2px -4px}.sec-h b{font-size:15px}
+.kpi .sub .neu{color:var(--muted);font-weight:600}
+.kpi.warn-c{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
 .kpi.ring{align-items:center;justify-content:center;text-align:center}
 .grid2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px}
 .grid2.even{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -3555,22 +3558,13 @@ function kpi({ icon, color, label, value, sub, sp, k }) {
 }
 
 function renderOverview() {
-  const d = S.dash, k = d.kpi, y = k.presensiKemarin;
-  const delta = y ? Math.round((k.presensiHariIni - y) / y * 100) : null;
-  const dlt = delta == null ? `<span class="muted">Belum ada data kemarin</span>` : `<span class="${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}%</span><span>vs kemarin</span>`;
+  const d = S.dash;
   $('#view').innerHTML = `
   <section class="hero"><div class="hero-t"><span class="kick">Selamat datang di</span><h1>PRESENSI <em>EVENT</em></h1>
       <p>Satu pintu untuk presensi training, sosialisasi, dan kegiatan ${esc(CONFIG.BRAND)}.</p>
       <div class="hero-chips"><span class="chip">${ic('calendar', 16)}${fmtDateLong(d.today)}</span><button class="btn primary" data-act="newEvent">${ic('plus', 16)}Buat Event</button></div></div>
     <div class="hero-img" role="img" aria-label="Gedung kantor Trusmi Group"></div></section>
-  <div class="kpis">
-    ${kpi({ icon: 'users', color: 'var(--s1)', label: 'Presensi Hari Ini', k: 'hariIni', value: fmtN(k.presensiHariIni), sub: dlt, sp: d.spark.presensi })}
-    ${kpi({ icon: 'user', color: 'var(--s7)', label: 'Peserta Unik', k: 'unik30', value: fmtN(k.pesertaUnik30), sub: '<span>30 hari terakhir</span>', sp: d.spark.unik })}
-    ${kpi({ icon: 'clock', color: 'var(--s3)', label: 'Event Berjalan', k: 'berjalan', value: fmtN(k.eventBerlangsung), sub: `<span>dari ${fmtN(k.totalEvent)} total event</span>`, sp: d.spark.events })}
-    ${kpi({ icon: 'calendar', color: 'var(--s2)', label: 'Event Bulan Ini', k: 'bulanIni', value: fmtN(k.eventBulanIni), sub: `<span>${fmtN(k.totalPresensi)} total presensi</span>` })}
-    ${kpi({ icon: 'chart', color: 'var(--s5)', label: 'Rata-rata/Event', k: 'rata', value: fmtN(k.rataPerEvent), sub: '<span>presensi per event</span>' })}
-    <div class="kpi ring" data-act="kpi" data-k="tingkat" role="button" tabindex="0" aria-label="Rincian Tingkat Kehadiran"><div class="lab">Tingkat Kehadiran</div>${ringSvg(k.tingkatKehadiran)}<div class="sub" style="justify-content:center">${k.tingkatKehadiran == null ? 'Isi target peserta di event' : 'Peserta unik vs target'}</div></div>
-  </div>
+  ${reportCards(d)}
   <div class="grid2">
     <div class="card"><div class="card-h"><h3>Aktivitas Real-time</h3><button class="btn sm" data-act="nav" data-v="presensi">Lihat semua</button></div>
       <div class="act-list">${d.latest.length ? d.latest.slice(0, 6).map(a => `<div class="act"><div class="bub">${ic('check', 18)}</div><div class="t"><b>${esc(a.nama)}</b><span>${esc(a.company)} · ${esc(a.dept)} — ${esc(a.agenda)}</span></div><time>${relTime(a.ts)}</time></div>`).join('') : '<div class="empty">Belum ada presensi masuk</div>'}</div></div>
@@ -4279,9 +4273,90 @@ const popModal = (title, body, wide) => openModal(`<div class="modal" style="max
 const fetchRows = async f => (await adm('attendance', { filter: { all: true, ...f } })).rows;
 const stCell = r => r.status === 'Terlambat' ? `<span class="pill closed" style="background:rgba(245,158,11,.15);color:var(--warn)">Telat ${fmtMenit(r.menit)}</span>` : r.status === 'Tepat Waktu' ? '<span class="pill open">Tepat waktu</span>' : '<span class="muted">—</span>';
 
+
+/* ---------- Kartu ringkasan Overview (untuk laporan, analisa & evaluasi) ---------- */
+const rpK = n => { n = Number(n || 0); return n >= 1e6 ? 'Rp ' + (n / 1e6).toFixed(n % 1e6 ? 1 : 0).replace('.', ',') + ' jt' : n >= 1e3 ? 'Rp ' + Math.round(n / 1e3) + ' rb' : 'Rp ' + n; };
+function trend(cur, prev, { unit = '', inv = false, neutral = false, fmt = fmtN } = {}) {
+  if (cur == null || prev == null) return '<span class="muted">Belum ada pembanding</span>';
+  const diff = Math.round((cur - prev) * 10) / 10;
+  if (!diff) return '<span class="neu">＝ sama</span><span>vs 30 hari lalu</span>';
+  const cls = neutral ? 'neu' : ((inv ? diff < 0 : diff > 0) ? 'up' : 'down');
+  return `<span class="${cls}">${diff > 0 ? '▲' : '▼'} ${fmt(Math.abs(diff))}${unit}</span><span>vs 30 hari lalu</span>`;
+}
+function reportCards(d) {
+  const R = d.report;
+  if (!R) return `<div class="banner bad">${ic('alert')}<div>Backend (Code.gs) belum diperbarui, jadi kartu ringkasan belum bisa dihitung. Tempel kode dari <b>Code_tambahan.gs</b>, lalu Deploy → Manage deployments → Edit → New version.</div></div>`;
+  const c = R.cur, p = R.prev;
+  const evalBad = c.evalN > 0;
+  return `<div class="sec-h"><b>Ringkasan 30 hari terakhir</b><span class="hint">${fmtDate(R.from)} s/d ${fmtDate(R.to)} · dibanding 30 hari sebelumnya · klik kartu untuk rincian</span></div>
+  <div class="kpis">
+    ${kpi({ icon: 'calendar', color: 'var(--s2)', label: 'Event Terlaksana', k: 'rEvent', value: fmtN(c.terlaksana), sub: `<span>${fmtN(c.selesai)} selesai · ${fmtN(c.berjalan)} berjalan</span>${trend(c.terlaksana, p.terlaksana, { neutral: true })}` })}
+    <div class="kpi ring" data-act="kpi" data-k="rHadir" role="button" tabindex="0" aria-label="Rincian Tingkat Kehadiran"><div class="lab">Tingkat Kehadiran</div>${ringSvg(c.hadirPct)}<div class="sub" style="justify-content:center">${c.hadirPct == null ? '<span>Belum ada event selesai ber-target</span>' : `<span>${fmtN(c.hadirUnik)} dari ${fmtN(c.target)} target · ${fmtN(c.eventBertarget)} event</span>${trend(c.hadirPct, p.hadirPct, { unit: ' poin' })}`}</div></div>
+    ${kpi({ icon: 'clock', color: 'var(--ok)', label: 'Ketepatan Waktu', k: 'rTepat', value: c.tepatPct == null ? '—' : c.tepatPct + '%', sub: c.tepatPct == null ? '<span>Jam mulai event belum diisi</span>' : `<span>${fmtN(c.telat)} terlambat${c.telat ? ' · rata-rata ' + c.rataTelat + ' mnt' : ''}</span>${trend(c.tepatPct, p.tepatPct, { unit: ' poin' })}` })}
+    ${kpi({ icon: 'user', color: 'var(--s7)', label: 'Tidak Hadir', k: 'rAbsen', value: c.absenBase ? fmtN(c.absenOrang) : '—', sub: c.absenBase ? `<span>${c.absenPct}% dari ${fmtN(c.absenBase)} terundang</span>${trend(c.absenPct, p.absenPct, { unit: ' poin', inv: true })}` : '<span>Butuh Daftar Peserta di event</span>' })}
+    ${kpi({ icon: 'layers', color: 'var(--s4)', label: 'Estimasi Denda', k: 'rDenda', value: rpK(c.dendaTotal), sub: `<span>Telat ${rpK(c.dendaTelat)} · Absen ${rpK(c.dendaAbsen)}${c.dendaLain ? ' · Lain ' + rpK(c.dendaLain) : ''}</span>${trend(c.dendaTotal, p.dendaTotal, { inv: true, fmt: rpK })}` })}
+    <div class="kpi${evalBad ? ' warn-c' : ''}" data-act="kpi" data-k="rEval" role="button" tabindex="0" aria-label="Rincian Event Perlu Evaluasi"><div class="kpi-top"><div><div class="lab">Perlu Evaluasi</div><div class="val" style="color:${evalBad ? 'var(--bad)' : 'var(--ok)'}">${fmtN(c.evalN)}</div></div><div class="bub" style="background:color-mix(in srgb,${evalBad ? 'var(--bad)' : 'var(--ok)'} 16%,transparent);color:${evalBad ? 'var(--bad)' : 'var(--ok)'}">${ic(evalBad ? 'alert' : 'check', 20)}</div></div><div class="sub"><span>${c.evalBase ? `kehadiran &lt; ${R.ambang}% dari ${fmtN(c.evalBase)} event selesai` : 'Belum ada event selesai ber-target'}</span>${c.tanpaTarget ? `<span>${fmtN(c.tanpaTarget)} event belum ber-target</span>` : ''}</div></div>
+  </div>`;
+}
+
+function reportPopup(key, d) {
+  const R = d.report;
+  if (!R) return `<div class="empty">Backend belum diperbarui.</div>`;
+  const c = R.cur, p = R.prev, evs = R.events || [];
+  const nm = e => `<b>${esc(e.nama)}</b><br><span class="muted" style="font-size:12px">${fmtRange(e.tanggalMulai, e.tanggalSelesai)} · ${esc(e.kategori)}</span>`;
+  const go = e => `<button class="btn sm" data-act="popGo" data-id="${esc(e.id)}">Rekap</button>`;
+  const bar = v => v == null ? '<span class="muted">—</span>' : `<b>${v}%</b><div class="pop-bar" style="width:90px"><i style="width:${Math.min(100, v)}%"></i></div>`;
+  const note = t => `<p class="hint" style="margin-top:10px">${t}</p>`;
+  const cmp = (a, b, u) => b == null || a == null ? '—' : (a - b > 0 ? '+' : '') + Math.round((a - b) * 10) / 10 + (u || '');
+  if (key === 'rEvent') {
+    const l = evs.slice().sort((a, b) => b.tanggalMulai.localeCompare(a.tanggalMulai));
+    return sumBox([['Event terlaksana', fmtN(c.terlaksana)], ['Selesai', fmtN(c.selesai)], ['Masih berjalan', fmtN(c.berjalan)], ['Total presensi', fmtN(c.presensi)], ['30 hari sebelumnya', fmtN(p.terlaksana)]])
+      + popTitle('Event per kategori') + hbars(group(l, e => e.kategori))
+      + popTitle('Daftar event') + rowsTable(l, [['Event', nm], ['Hadir / Target', e => `<b>${fmtN(e.unik)}</b>${e.target ? ' / ' + fmtN(e.target) : ' <span class="muted">(tanpa target)</span>'}`], ['Status', e => statePill(e.state)], ['', go]])
+      + note('Event terlaksana = event yang tanggal mulainya jatuh dalam 30 hari terakhir dan sudah dimulai.');
+  }
+  if (key === 'rHadir') {
+    const l = evs.filter(e => e.selesai && e.target > 0).sort((a, b) => a.pct - b.pct);
+    if (!l.length) return `<div class="empty">Belum ada event selesai yang punya Target Peserta. Isi "Target Peserta" saat membuat/mengedit event.</div>`;
+    return sumBox([['Tingkat kehadiran', c.hadirPct + '%'], ['Hadir (unik)', fmtN(c.hadirUnik)], ['Target', fmtN(c.target)], ['30 hari sebelumnya', p.hadirPct == null ? '—' : p.hadirPct + '%'], ['Selisih', cmp(c.hadirPct, p.hadirPct, ' poin')]])
+      + popTitle('Kehadiran per event (terendah dulu)') + rowsTable(l, [['Event', nm], ['Hadir / Target', e => `<b>${fmtN(e.unik)}</b> / ${fmtN(e.target)}`], ['Kehadiran', e => bar(e.pct)], ['', go]])
+      + note(`Hanya event yang sudah selesai dan punya target. Peserta unik dibanding target; kelebihan dari target tidak dihitung. Di bawah ${R.ambang}% ditandai Perlu Evaluasi.`);
+  }
+  if (key === 'rTepat') {
+    const l = evs.filter(e => e.dicatat > 0).sort((a, b) => a.tepatPct - b.tepatPct);
+    if (!l.length) return `<div class="empty">Belum ada presensi dengan jam mulai event. Isi "Jam Mulai" supaya keterlambatan bisa dihitung.</div>`;
+    return sumBox([['Tepat waktu', c.tepatPct + '%'], ['Terlambat', fmtN(c.telat)], ['Rata-rata telat', c.telat ? fmtMenit(c.rataTelat) : '—'], ['30 hari sebelumnya', p.tepatPct == null ? '—' : p.tepatPct + '%'], ['Selisih', cmp(c.tepatPct, p.tepatPct, ' poin')]])
+      + (R.telatCompany.length ? popTitle('Keterlambatan per company') + hbars(R.telatCompany) : '')
+      + popTitle('Ketepatan per event (terendah dulu)') + rowsTable(l, [['Event', nm], ['Terlambat', e => `<b>${fmtN(e.telat)}</b> dari ${fmtN(e.dicatat)}${e.telat ? ' <span class="muted">· rata-rata ' + e.rataTelat + ' mnt</span>' : ''}`], ['Tepat waktu', e => bar(e.tepatPct)], ['', go]])
+      + note('Terlambat = presensi masuk setelah jam mulai event. Daftar nama beserta alasan ada di Rekap tiap event.');
+  }
+  if (key === 'rAbsen') {
+    const l = evs.filter(e => e.absenBase > 0).sort((a, b) => b.absenPct - a.absenPct);
+    if (!l.length) return `<div class="empty">Belum ada event dengan Daftar Peserta yang sudah berjalan. Daftar peserta bisa diunggah di form event atau terisi otomatis lewat Blast Undangan.</div>`;
+    return sumBox([['Peserta tidak hadir', fmtN(c.absenOrang)], ['Terundang', fmtN(c.absenBase)], ['Persentase', c.absenPct + '%'], ['30 hari sebelumnya', p.absenPct == null ? '—' : p.absenPct + '%']])
+      + popTitle('Tidak hadir per event (tertinggi dulu)') + rowsTable(l, [['Event', nm], ['Tidak hadir', e => `<b>${fmtN(e.absenOrang)}</b> dari ${fmtN(e.absenBase)}`], ['Persentase', e => bar(e.absenPct)], ['', go]])
+      + note('Dihitung dari event yang punya Daftar Peserta: peserta terundang yang tidak punya presensi pada hari event yang sudah lewat. Nama-namanya ada di Rekap → Denda.');
+  }
+  if (key === 'rDenda') {
+    const l = evs.filter(e => e.dendaTotal > 0).sort((a, b) => b.dendaTotal - a.dendaTotal);
+    return sumBox([['Total estimasi', rupiah(c.dendaTotal)], ['Terlambat', rupiah(c.dendaTelat)], ['Tidak hadir', rupiah(c.dendaAbsen)], ['Pelanggaran lain', rupiah(c.dendaLain)], ['30 hari sebelumnya', rupiah(p.dendaTotal)]])
+      + popTitle('Denda per event (terbesar dulu)') + rowsTable(l, [['Event', nm], ['Terlambat', e => e.dendaTelat ? rupiah(e.dendaTelat) : '<span class="muted">—</span>'], ['Tidak hadir', e => e.dendaAbsen ? rupiah(e.dendaAbsen) : '<span class="muted">—</span>'], ['Lain', e => e.dendaLain ? rupiah(e.dendaLain) : '<span class="muted">—</span>'], ['Total', e => `<b>${rupiah(e.dendaTotal)}</b>`], ['', go]])
+      + note('Estimasi = jumlah terlambat × denda terlambat + hari tidak hadir × denda tidak hadir + denda lain yang diinput admin. Belum berarti sudah dibayar.');
+  }
+  if (key === 'rEval') {
+    const bad = evs.filter(e => e.selesai && e.target > 0 && e.pct < R.ambang).sort((a, b) => a.pct - b.pct);
+    const nt = evs.filter(e => !e.target);
+    return sumBox([['Perlu evaluasi', fmtN(c.evalN)], ['Event selesai ber-target', fmtN(c.evalBase)], ['Ambang kehadiran', R.ambang + '%'], ['Belum ber-target', fmtN(c.tanpaTarget)]])
+      + popTitle(`Kehadiran di bawah ${R.ambang}%`) + (bad.length ? rowsTable(bad, [['Event', nm], ['Hadir / Target', e => `<b>${fmtN(e.unik)}</b> / ${fmtN(e.target)}`], ['Kehadiran', e => bar(e.pct)], ['Terlambat', e => e.dicatat ? `${fmtN(e.telat)} dari ${fmtN(e.dicatat)}` : '<span class="muted">—</span>'], ['', go]]) : '<div class="empty">Tidak ada. Semua event selesai mencapai ambang kehadiran.</div>')
+      + (nt.length ? popTitle('Belum punya target (tidak bisa dinilai)') + rowsTable(nt, [['Event', nm], ['Hadir', e => `<b>${fmtN(e.unik)}</b>`], ['', go]]) : '')
+      + note('Event Perlu Evaluasi = sudah selesai, punya target peserta, dan kehadiran unik di bawah ambang. Isi Target Peserta di event agar ikut dinilai.');
+  }
+  return '';
+}
+
 async function showKpi(key) {
   const loading = `<div class="skel" style="height:220px"></div>`;
-  const T = { hariIni: 'Presensi Hari Ini', unik30: 'Peserta Unik (30 hari terakhir)', berjalan: 'Event Berjalan', bulanIni: 'Event Bulan Ini', rata: 'Rata-rata Presensi per Event', tingkat: 'Tingkat Kehadiran per Event',
+  const T = { rEvent: 'Event Terlaksana (30 hari terakhir)', rHadir: 'Tingkat Kehadiran (30 hari terakhir)', rTepat: 'Ketepatan Waktu (30 hari terakhir)', rAbsen: 'Peserta Tidak Hadir (30 hari terakhir)', rDenda: 'Estimasi Denda (30 hari terakhir)', rEval: 'Event Perlu Evaluasi (30 hari terakhir)', hariIni: 'Presensi Hari Ini', unik30: 'Peserta Unik (30 hari terakhir)', berjalan: 'Event Berjalan', bulanIni: 'Event Bulan Ini', rata: 'Rata-rata Presensi per Event', tingkat: 'Tingkat Kehadiran per Event',
     dTotal: 'Total Presensi', dUnik: 'Peserta Unik', dTingkat: 'Tingkat Kehadiran', dTelat: 'Peserta Terlambat', dJenis: 'Jenis Kehadiran' };
   if (!T[key]) return;
   popModal(T[key], loading, key === 'berjalan' || key === 'bulanIni' || key === 'tingkat' ? 820 : 880);
@@ -4289,7 +4364,9 @@ async function showKpi(key) {
   try {
     if (key[0] !== 'd') {
       const d = S.dash, evs = d.events || [], today = d.today;
-      if (key === 'hariIni') {
+      if (/^r[A-Z]/.test(key)) {
+        put(reportPopup(key, d));
+      } else if (key === 'hariIni') {
         const rows = await fetchRows({ from: today, to: today });
         put(sumBox([['Total presensi', fmtN(rows.length)], ['Peserta unik', fmtN(uniqBy(rows, r => r.username).length)], ['Terlambat', fmtN(rows.filter(r => r.status === 'Terlambat').length)]])
           + popTitle('Per event') + hbars(group(rows, r => r.agenda))
