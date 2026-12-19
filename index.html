@@ -3221,7 +3221,7 @@ function drawTlTable() {
 function tlDetailModal(id) {
   const it = tlItem(id); if (!it) return;
   const row = (k, v) => `<div class="k">${k}</div><div class="v">${v}</div>`, att = it.lampiran || [];
-  openModal(`<div class="modal" style="max-width:680px"><div class="modal-h"><h3>${ic('target', 18)} Detail Agenda</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+  openModal(`<div class="modal" style="max-width:900px"><div class="modal-h"><h3>${ic('target', 18)} Detail Agenda</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
     <div class="modal-b">
       <p style="margin:0 0 14px;white-space:pre-line;font-weight:700;font-size:16px;line-height:1.4">${esc(it.agenda)}</p>
       <div class="tl-dl">
@@ -3233,8 +3233,28 @@ function tlDetailModal(id) {
         ${it.catatan ? row('Catatan', `<span style="white-space:pre-line">${esc(it.catatan)}</span>`) : ''}
         ${it.eventNama ? row('Event presensi', `${esc(it.eventNama)}<br><span class="muted">${fmtN(it.hadir || 0)} peserta hadir</span>`) : ''}
         ${row('Evidence', att.length ? att.map(x => `<div><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info)">${ic(x.t === 'link' ? 'open' : 'clip', 14)} ${esc(x.name)}</a></div>`).join('') : '<span class="muted">Belum ada evidence</span>')}
-      </div></div>
-    <div class="modal-f"><button class="btn" data-act="tlEvid" data-id="${esc(it.id)}">${ic('clip', 15)}Evidence</button><button class="btn" data-act="tlEdit" data-id="${esc(it.id)}">${ic('edit', 15)}Edit</button><button class="btn primary" data-act="closeModal">Tutup</button></div></div>`);
+      </div>
+      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px"><b>${ic('users', 16)} Presensi</b><span class="muted" id="tlAttSum" style="font-size:12px"></span></div>
+        <div id="tlAtt" data-id="${esc(it.id)}">${it.eventId && it.eventNama ? '<div class="skel" style="height:90px"></div>' : `<div class="empty" style="padding:18px 8px">Agenda ini belum tertaut ke event presensi.</div>`}</div></div></div>
+    <div class="modal-f">${!(it.eventId && it.eventNama) && it.state !== 'batal' ? `<button class="btn" data-act="tlMkEvent" data-id="${esc(it.id)}">${ic('calendar', 15)}Buat Event Presensi</button>` : ''}<button class="btn" data-act="tlEvid" data-id="${esc(it.id)}">${ic('clip', 15)}Evidence</button><button class="btn" data-act="tlEdit" data-id="${esc(it.id)}">${ic('edit', 15)}Edit</button><button class="btn primary" data-act="closeModal">Tutup</button></div></div>`);
+  if (it.eventId && it.eventNama) tlLoadAtt(it);
+}
+async function tlLoadAtt(it) {
+  const alive = () => { const h = $('#tlAtt'); return h && h.dataset.id === it.id ? h : null; };
+  let r; try { r = await adm('attendance', { filter: { eventId: it.eventId, all: true } }); } catch (e) { const h = alive(); if (h) h.innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(e.message)}</div></div>`; return; }
+  const h = alive(); if (!h) return;
+  const rows = (r.rows || []).slice().reverse(), telat = rows.filter(x => x.status === 'Terlambat').length;
+  $('#tlAttSum').textContent = rows.length ? `${fmtN(r.total)} presensi · ${fmtN(rows.length - telat)} tepat waktu · ${fmtN(telat)} terlambat` : '';
+  if (!rows.length) { h.innerHTML = '<div class="empty" style="padding:18px 8px">Belum ada yang presensi di event ini.</div>'; return; }
+  h.innerHTML = `<div class="tblwrap" style="max-height:340px;overflow:auto"><table class="tbl" style="min-width:760px"><thead><tr><th class="no">No</th><th>Waktu Presensi</th><th>Karyawan</th><th>Company / Departement</th><th>Jabatan</th><th>Jenis</th><th>Status</th></tr></thead><tbody>${rows.map((x, i) => `<tr>
+    <td class="no">${i + 1}</td>
+    <td style="white-space:nowrap">${fmtTs(x.ts)}</td>
+    <td class="nm"><b>${esc(x.nama)}</b><span>${esc(x.username)}</span></td>
+    <td class="nm"><b>${esc(x.company) || '—'}</b><span>${esc(x.dept)}</span></td>
+    <td>${esc(x.jabatan) || '<span class="muted">—</span>'}</td>
+    <td>${esc(x.jenis)}</td>
+    <td>${x.status === 'Terlambat' ? `<span class="pill warn">Telat ${fmtMenit(x.menit)}</span>` : x.status === 'Tepat Waktu' ? '<span class="pill open">Tepat waktu</span>' : '<span class="muted">—</span>'}${x.alasan ? `<span class="dt2">${esc(x.alasan)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    ${r.total > rows.length ? `<p class="hint">Menampilkan ${fmtN(rows.length)} dari ${fmtN(r.total)} presensi.</p>` : ''}`;
 }
 /* ---------- Evidence / lampiran agenda ---------- */
 const EV_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt', 'zip'];
