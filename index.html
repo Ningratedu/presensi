@@ -2893,9 +2893,10 @@ async function renderPublic(id) {
         ${ev.pic ? `<li>${ic('user', 16)}<span>${esc(ev.pic)}</span></li>` : ''}
       </ul>
     </div>`;
+  PUB = { ev, izin: evRes.izin };
   if (ev.state !== 'open') {
     const msg = { upcoming: 'Presensi belum dibuka. Event ini belum dimulai.', ended: 'Presensi sudah berakhir. Event ini sudah selesai.', closed: 'Presensi untuk event ini sudah ditutup oleh admin.' }[ev.state];
-    return $('#pubBody').innerHTML = head + `<div class="card result" style="margin-top:16px"><div class="tick info">${ic('clock', 40)}</div><h2>Presensi tidak tersedia</h2><p class="muted">${msg}</p></div>`;
+    return $('#pubBody').innerHTML = head + `<div class="card result" style="margin-top:16px"><div class="tick info">${ic('clock', 40)}</div><h2>Presensi tidak tersedia</h2><p class="muted">${msg}</p></div>` + izinBox(evRes.izin);
   }
   const formCard = `<div class="card" style="margin-top:16px" id="formCard"><form class="form" id="pf" novalidate>
       <div class="field"><label for="f_username">Username</label><input class="input" id="f_username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="contoh: budi.santoso"><span class="err"></span></div>
@@ -2912,8 +2913,8 @@ async function renderPublic(id) {
       <button class="btn primary big-btn" type="submit" id="submitBtn">Presensi Sekarang</button>
       <p class="hint" style="text-align:center">Presensi tercatat atas nama kamu pada ${fmtDateLong(jktToday())}.</p>
     </form></div>`;
-  PUB = { ev, formCard };
-  $('#pubBody').innerHTML = head + startBox(ev);
+  PUB = { ev, formCard, izin: evRes.izin };
+  $('#pubBody').innerHTML = head + startBox(ev) + izinBox(evRes.izin);
 }
 
 function fillSelect(sel, items, ph, extra) {
@@ -4287,6 +4288,59 @@ function rulesBody(ev) {
   return `<p class="rules-warn">Hadir paling lambat <b>5 menit sebelum waktu mulai</b>. Terlambat dikenakan denda <b>${rupiah(ev.dendaTelat)}</b>, tidak hadir tanpa keterangan <b>${rupiah(ev.dendaAbsen)}</b>.</p>
   <ol class="rules-l">${CONFIG.RULES.map(r => `<li><b>${esc(ruleTxt(r.point, ev))}</b>${r.peserta && r.peserta.length ? `<span class="rl">Peserta</span><ul>${r.peserta.map(x => `<li>${esc(ruleTxt(x, ev))}</li>`).join('')}</ul>` : ''}${r.fasil ? `<span class="rl">Fasilitator</span><span>${esc(r.fasil)}</span>` : ''}</li>`).join('')}</ol>`;
 }
+
+/* ---------- Pengajuan izin oleh peserta (halaman publik) ---------- */
+const IZIN_PUB_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'pdf'], IZIN_PUB_MAX = 5 * 1024 * 1024;
+const izinBox = iz => (iz && iz.tersedia && (iz.hari || []).some(x => x.open))
+  ? `<div class="card" id="izinBox" style="margin-top:12px;text-align:center"><h3 style="margin:0 0 4px">Tidak bisa hadir?</h3>
+  <p class="muted" style="margin:0 0 12px">Ajukan izin dengan melampirkan bukti persetujuan atasan. Bisa diajukan sampai H+${iz.max} dari tanggal event.</p>
+  <button class="btn big-btn" data-act="izinOpen">Ajukan Izin</button></div>` : '';
+function pubIzinForm() {
+  const { ev, izin } = PUB, open = izin.hari.filter(x => x.open);
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('pe_ident') || '{}') || {}; } catch (e) {}
+  openModal(`<div class="modal" style="max-width:560px"><div class="modal-h"><h3>Ajukan Izin</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+  <form id="pzf" novalidate><div class="modal-b">
+    <p class="muted" style="margin:0">${esc(ev.nama)}</p>
+    <div class="field"><label>Username *</label><input class="input" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(saved.username || '')}" placeholder="contoh: budi.santoso"></div>
+    <div class="two"><div class="field"><label>Berlaku untuk</label><select class="select" name="cakupan" id="pzCak"><option value="satu">Satu hari</option>${open.length > 1 ? '<option value="semua">Semua hari yang masih bisa diajukan</option>' : ''}</select></div>
+      <div class="field" id="pzTglBox"><label>Tanggal izin *</label><select class="select" name="tanggal">${open.map(x => `<option value="${x.d}">${fmtDate(x.d)}</option>`).join('')}</select></div></div>
+    <div class="field"><label>Alasan izin *</label><textarea class="input" name="alasan" rows="2" maxlength="300" placeholder="contoh: dinas luar kota, sakit, keperluan keluarga"></textarea></div>
+    <div class="field"><label>Disetujui oleh (atasan / approver) *</label><input class="input" name="approver" maxlength="120" value="${esc(izin.approver || '')}" placeholder="nama atasan atau user approval"></div>
+    <div class="field"><label>Bukti persetujuan izin *</label><input class="input" type="file" id="pzFile" accept="image/*,.pdf">
+      <span class="hint">Screenshot chat izin ke atasan atau bukti approval. Foto atau PDF, maks ${IZIN_PUB_MAX / 1048576} MB. Atau isi link di bawah.</span>
+      <input class="input" name="link" placeholder="https://… link bukti (opsional)" style="margin-top:6px"></div>
+    <p class="hint">Izin tercatat otomatis setelah bukti dikirim. Admin bisa memeriksa dan membatalkan izin yang tidak sesuai; jika dibatalkan dan kamu tidak hadir, denda tidak hadir berlaku.</p>
+    <div id="pzErr"></div></div>
+  <div class="modal-f"><button type="button" class="btn" data-act="closeModal">Batal</button><button class="btn primary" type="submit" id="pzSave">Kirim Izin</button></div></form></div>`);
+  const f = $('#pzf'), sync = () => { $('#pzTglBox').style.display = $('#pzCak').value === 'semua' ? 'none' : ''; };
+  $('#pzCak').onchange = sync; sync();
+  f.onsubmit = async e => {
+    e.preventDefault(); const fd = Object.fromEntries(new FormData(f).entries());
+    const bad = m => { $('#pzErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(m)}</div></div>`; };
+    const username = fd.username.trim().toLowerCase().replace(/\s+/g, ''), link = (fd.link || '').trim(), file = $('#pzFile').files[0];
+    if (!username) return bad('Username wajib diisi.');
+    if (fd.alasan.trim().length < 3) return bad('Alasan izin wajib diisi.');
+    if (!fd.approver.trim()) return bad('Nama atasan / approver wajib diisi.');
+    if (!file && !link) return bad('Bukti wajib dilampirkan: unggah foto/PDF atau isi link.');
+    const b = $('#pzSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span> Mengirim…'; $('#pzErr').innerHTML = '';
+    try {
+      let filePayload = null;
+      if (file) {
+        const ext = ((file.name.match(/\.([a-z0-9]{1,5})$/i) || [])[1] || '').toLowerCase();
+        if (!IZIN_PUB_EXT.includes(ext)) throw new Error('Bukti harus berupa foto (JPG/PNG/WEBP/HEIC) atau PDF.');
+        const f2 = await evShrink(file);
+        if (f2.size > IZIN_PUB_MAX) throw new Error(`Ukuran file maksimal ${IZIN_PUB_MAX / 1048576} MB.`);
+        filePayload = { name: f2.name, data: await fileToB64(f2) };
+      }
+      const x = await api('izinSubmit', { data: { eventId: ev.id, username, tanggal: fd.tanggal, semuaHari: fd.cakupan === 'semua', alasan: fd.alasan, approver: fd.approver, link, file: filePayload } }, { timeout: 90000 });
+      try { const m = JSON.parse(localStorage.getItem('pe_ident') || '{}') || {}; m.username = username; localStorage.setItem('pe_ident', JSON.stringify(m)); } catch (e2) {}
+      closeModal();
+      const box = $('#izinBox');
+      if (box) box.outerHTML = `<div class="card result" id="izinBox" style="margin-top:12px"><div class="tick">${ic('check', 42)}</div><h2>Izin tercatat</h2>
+        <p class="muted">Izin ${fmtN(x.added)} hari atas nama <b>${esc(username)}</b> sudah tercatat dan tidak dikenai denda tidak hadir. Admin dapat memeriksa bukti dan membatalkannya jika tidak sesuai.${x.skipped && x.skipped.length ? ` ${x.skipped.length} hari dilewati (sudah ada izin atau lewat batas).` : ''}</p></div>`;
+    } catch (err) { bad(err.message); b.disabled = false; b.textContent = 'Kirim Izin'; }
+  };
+}
 const startBox = ev => `<div class="card startbox" id="startBox" style="margin-top:16px">
   <div class="tick info" style="margin:0 auto 10px">${ic('check', 34)}</div>
   <h2>Siap mengisi presensi?</h2>
@@ -4489,7 +4543,7 @@ function izinSection(r) {
   return `${head}<p class="hint" style="margin-bottom:8px">${rule}</p><div class="tblwrap"><table class="tbl" style="min-width:1050px"><thead><tr><th>Username</th><th>Nama</th><th>Tanggal</th><th>Alasan</th><th>Approver</th><th>Bukti</th><th>Status</th><th>Dicatat</th><th></th></tr></thead><tbody>${l.map(z => `<tr>
     <td>${esc(z.username)}</td><td><b>${esc(z.nama || '—')}</b></td><td style="white-space:nowrap">${fmtDate(z.tanggal)}</td><td>${esc(z.alasan)}</td><td>${esc(z.approver)}</td><td>${izinBukti(z)}</td>
     <td>${z.status === 'Aktif' ? '<span class="pill open">Aktif</span>' : `<span class="pill closed">Dibatalkan</span><div class="muted" style="font-size:12px;margin-top:4px">${esc(z.alasanBatal || '')}</div>`}</td>
-    <td style="white-space:nowrap">${esc(z.dibuat.slice(0, 16))}</td>
+    <td style="white-space:nowrap">${esc(z.dibuat.slice(0, 16))}<div class="muted" style="font-size:12px">${z.sumber === 'Peserta' ? 'diajukan peserta' : 'diinput admin'}</div></td>
     <td style="white-space:nowrap">${z.status === 'Aktif' ? `<button class="btn sm danger" data-act="izinCancel" data-id="${esc(z.id)}">Batalkan</button>` : `<button class="btn sm" data-act="izinRestore" data-id="${esc(z.id)}">Aktifkan lagi</button>`}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function izinForm() {
@@ -5067,6 +5121,7 @@ const ACTIONS = {
   addFine: () => fineForm(),
   addIzin: () => izinForm(),
   izinCancel: d => izinCancelForm(d.id),
+  izinOpen: () => pubIzinForm(),
   izinRestore: async d => {
     if (!await confirmBox('Aktifkan kembali izin?', 'Izin ini berlaku lagi dan peserta tidak kena denda tidak hadir pada tanggal tersebut.', 'Aktifkan')) return;
     try { await adm('izinRestore', { id: d.id }); toast('Izin diaktifkan kembali', 'ok'); loadFines(S.evId); } catch (e) { toast(e.message, 'bad'); }
