@@ -3825,6 +3825,7 @@ function eventForm(ev) {
     <span class="hint" style="margin-top:-6px">Jam mulai dipakai untuk menentukan peserta yang terlambat. Semua waktu memakai WIB.</span>
     <div class="field"><label>Lokasi</label><input class="input" name="lokasi" value="${esc(e.lokasi)}" placeholder="contoh: Aula Kantor Pusat / Zoom"></div>
     <div class="field"><label>Pemateri / PIC</label><input class="input" name="pic" value="${esc(e.pic)}"></div>
+    <div class="field"><label>Approver Izin</label><input class="input" name="approver" value="${esc(e.approver || '')}" maxlength="200" placeholder="contoh: atasan langsung / HR / nama user approval event ini"><span class="hint">Yang berwenang menyetujui izin untuk event ini. Dipakai sebagai acuan saat admin mencatat izin (maks. H+1 dari tanggal event, bukti wajib).</span></div>
     <div class="field"><label>Daftar Peserta (opsional)</label>
       <input class="input" type="file" id="evRoster" accept=".xlsx,.csv,.txt">
       <span class="hint" id="evRosterInfo">Excel/CSV dengan kolom username, nama, company, departement, designation (no_hp &amp; email opsional; kalau kosong diambil dari sheet “Kontak Peserta”). Cukup kolom username pun bisa. Dipakai untuk mengetahui siapa yang tidak hadir &amp; menghitung denda. Kosongkan jika cukup target jumlah orang. <button type="button" class="btn sm" data-act="tplRoster" style="margin-left:4px">Unduh template</button></span></div>
@@ -4152,9 +4153,9 @@ function fgBuild(evs) {
   const rs = evs.map(e => ({ e, r: (S.fgCache[e.id] || {}).r })).filter(x => x.r), map = new Map();
   rs.forEach(({ r }) => r.persons.forEach(p => {
     let a = map.get(p.username);
-    if (!a) map.set(p.username, a = { username: p.username, nama: p.nama, company: p.company, dept: p.dept, jabatan: p.jabatan, ev: 0, hadir: 0, telat: 0, absen: 0, dendaTelat: 0, dendaAbsen: 0, dendaLain: 0, total: 0 });
+    if (!a) map.set(p.username, a = { username: p.username, nama: p.nama, company: p.company, dept: p.dept, jabatan: p.jabatan, ev: 0, hadir: 0, telat: 0, absen: 0, izin: 0, dendaTelat: 0, dendaAbsen: 0, dendaLain: 0, total: 0 });
     a.nama = a.nama || p.nama; a.company = a.company || p.company; a.dept = a.dept || p.dept; a.jabatan = a.jabatan || p.jabatan;
-    a.ev++; ['hadir', 'telat', 'absen', 'dendaTelat', 'dendaAbsen', 'dendaLain', 'total'].forEach(k => a[k] += +p[k] || 0);
+    a.ev++; ['hadir', 'telat', 'absen', 'izin', 'dendaTelat', 'dendaAbsen', 'dendaLain', 'total'].forEach(k => a[k] += +p[k] || 0);
   }));
   const persons = [...map.values()].sort((x, y) => y.total - x.total || x.nama.localeCompare(y.nama));
   const T = { total: 0, telat: 0, absen: 0, lain: 0, orangTelat: 0, orangAbsen: 0, catatan: rpSum(rs, x => x.r.fines.length) };
@@ -4175,7 +4176,7 @@ function drawGlobalFines(evs, errs) {
     <div><small>Pelanggaran Lain · ${fmtN(T.catatan)} catatan</small><b>${rupiah(T.lain)}</b></div>
   </div>
   <div class="fine-act" style="margin-bottom:12px"><button class="btn primary" data-act="fgExport">${ic('download', 16)}Export Rekap Denda</button></div>
-  <div class="banner ${noRoster.length || tarifNol.length ? 'warn' : 'ok'}" style="margin-bottom:12px">${ic(noRoster.length || tarifNol.length ? 'alert' : 'check')}<div><b>Denda tidak hadir dihitung otomatis</b> untuk setiap orang di Daftar Peserta yang tidak presensi pada hari event yang sudah lewat, memakai tarif denda tidak hadir milik event.
+  <div class="banner ${noRoster.length || tarifNol.length ? 'warn' : 'ok'}" style="margin-bottom:12px">${ic(noRoster.length || tarifNol.length ? 'alert' : 'check')}<div><b>Denda tidak hadir dihitung otomatis</b> untuk setiap orang di Daftar Peserta yang tidak presensi pada hari event yang sudah lewat, memakai tarif denda tidak hadir milik event. Peserta dengan <b>izin aktif</b> (bukti terlampir) dikecualikan.
     ${noRoster.length ? `<br><b>${noRoster.length} event belum punya Daftar Peserta</b>, jadi siapa yang tidak hadir belum bisa dihitung: ${esc(noRoster.slice(0, 4).map(x => x.e.nama).join(', '))}${noRoster.length > 4 ? ` dan ${noRoster.length - 4} lainnya` : ''}. Upload daftarnya dari tabel di bawah.` : ''}
     ${tarifNol.length ? `<br><b>${tarifNol.length} event tarif denda tidak hadirnya Rp 0</b> (${esc(tarifNol.slice(0, 3).map(x => x.e.nama).join(', '))}${tarifNol.length > 3 ? '…' : ''}), jadi tidak ada denda tidak hadir yang muncul. Atur lewat Edit event.` : ''}</div></div>
   <h4 class="sub-h" style="margin-top:6px">Per Event</h4>
@@ -4184,14 +4185,14 @@ function drawGlobalFines(evs, errs) {
     return `<tr><td style="white-space:nowrap">${fmtRange(e.tanggalMulai, e.tanggalSelesai)}</td><td><b>${esc(e.nama)}</b></td>
     <td>${nr ? '<span class="pill closed" style="background:rgba(245,158,11,.15);color:var(--warn)">Belum ada</span>' : fmtN(r.rosterCount) + ' orang'}</td>
     <td style="white-space:nowrap">${rpK(e.dendaTelat)} / ${wr ? '<b style="color:var(--bad)">Rp 0</b>' : rpK(e.dendaAbsen)}</td>
-    <td>${fmtN(r.totals.orangTelat)} orang</td><td>${nr ? '<span class="muted">butuh daftar</span>' : fmtN(r.totals.orangAbsen) + ' orang'}</td>
+    <td>${fmtN(r.totals.orangTelat)} orang</td><td>${nr ? '<span class="muted">butuh daftar</span>' : fmtN(r.totals.orangAbsen) + ' orang' + (r.totals.orangIzin ? ` <span class="muted">· ${fmtN(r.totals.orangIzin)} izin</span>` : '')}</td>
     <td style="text-align:right;white-space:nowrap"><b>${rupiah(r.totals.total)}</b></td>
     <td style="white-space:nowrap"><button class="btn sm" data-act="fgOpen" data-id="${esc(e.id)}">Kelola</button>${nr ? ` <button class="btn sm primary" data-act="fgRoster" data-id="${esc(e.id)}">${ic('upload', 14)}Upload Daftar</button>` : ''}</td></tr>`;
   }).join('')}</tbody></table></div>` : '<div class="empty">Tidak ada event yang sudah dimulai pada periode ini.</div>'}
   <h4 class="sub-h">Rekap per Peserta (gabungan semua event)</h4>
   <div class="toolbar"><input class="input grow" id="fgQ" placeholder="Cari username / nama / departement…" value="${esc(S.fg.q)}">
     <select class="select" id="fgCo" style="max-width:220px"><option value="">Semua company</option>${cos.map(c => `<option ${c === S.fg.co ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-    <select class="select" id="fgF" style="max-width:200px">${[['', 'Semua peserta'], ['denda', 'Ada denda'], ['absen', 'Tidak hadir'], ['telat', 'Terlambat'], ['lain', 'Pelanggaran lain']].map(([v, l]) => `<option value="${v}" ${S.fg.f === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <select class="select" id="fgF" style="max-width:200px">${[['', 'Semua peserta'], ['denda', 'Ada denda'], ['absen', 'Tidak hadir'], ['telat', 'Terlambat'], ['lain', 'Pelanggaran lain'], ['izin', 'Izin']].map(([v, l]) => `<option value="${v}" ${S.fg.f === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   <div id="fgTbl"></div>`;
   let tm; $('#fgQ').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { S.fg.q = e.target.value; S.fg.all = false; drawFgTable(); }, 250); };
   $('#fgCo').onchange = e => { S.fg.co = e.target.value; S.fg.all = false; drawFgTable(); };
@@ -4201,24 +4202,25 @@ function drawGlobalFines(evs, errs) {
 function fgRows() {
   const { q, f, co } = S.fg, qq = q.toLowerCase();
   return S.fgData.persons.filter(p => (!qq || (p.username + ' ' + p.nama + ' ' + p.dept + ' ' + p.company).toLowerCase().includes(qq)) && (!co || p.company === co) &&
-    (!f || (f === 'denda' && p.total > 0) || (f === 'absen' && p.absen > 0) || (f === 'telat' && p.telat > 0) || (f === 'lain' && p.dendaLain > 0)));
+    (!f || (f === 'denda' && p.total > 0) || (f === 'absen' && p.absen > 0) || (f === 'telat' && p.telat > 0) || (f === 'lain' && p.dendaLain > 0) || (f === 'izin' && p.izin > 0)));
 }
 function drawFgTable() {
   const host = $('#fgTbl'); if (!host) return;
   const rows = fgRows(), lim = S.fg.all ? rows.length : 100, m = v => v ? rupiah(v) : '<span class="muted">—</span>';
   if (!rows.length) return host.innerHTML = `<div class="empty">${S.fgData.persons.length ? 'Tidak ada peserta yang cocok.' : 'Belum ada data pada periode ini.'}</div>`;
-  host.innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1250px"><thead><tr><th>Username</th><th>Nama Lengkap</th><th>Company</th><th>Departement</th><th>Event</th><th>Hadir</th><th>Terlambat</th><th>Tidak Hadir</th><th style="text-align:right">Denda Terlambat</th><th style="text-align:right">Denda Tdk Hadir</th><th style="text-align:right">Denda Lain</th><th style="text-align:right">Total Denda</th></tr></thead><tbody>${rows.slice(0, lim).map(p => `<tr>
+  host.innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1250px"><thead><tr><th>Username</th><th>Nama Lengkap</th><th>Company</th><th>Departement</th><th>Event</th><th>Hadir</th><th>Terlambat</th><th>Tidak Hadir</th><th>Izin</th><th style="text-align:right">Denda Terlambat</th><th style="text-align:right">Denda Tdk Hadir</th><th style="text-align:right">Denda Lain</th><th style="text-align:right">Total Denda</th></tr></thead><tbody>${rows.slice(0, lim).map(p => `<tr>
     <td>${esc(p.username)}</td><td><b>${esc(p.nama || '—')}</b></td><td>${esc(p.company)}</td><td>${esc(p.dept)}</td><td>${fmtN(p.ev)}</td><td>${fmtN(p.hadir)}</td>
     <td>${p.telat ? `<span class="pill closed" style="background:rgba(245,158,11,.15);color:var(--warn)">${p.telat}×</span>` : '<span class="muted">—</span>'}</td>
     <td>${p.absen ? `<span class="pill closed">${p.absen} hari</span>` : '<span class="muted">—</span>'}</td>
+    <td>${p.izin ? `<span class="pill closed" style="background:rgba(59,130,246,.15);color:var(--info)">${p.izin} hari</span>` : '<span class="muted">—</span>'}</td>
     <td style="text-align:right;white-space:nowrap">${m(p.dendaTelat)}</td><td style="text-align:right;white-space:nowrap">${m(p.dendaAbsen)}</td><td style="text-align:right;white-space:nowrap">${m(p.dendaLain)}</td><td style="text-align:right;white-space:nowrap"><b>${p.total ? rupiah(p.total) : '—'}</b></td></tr>`).join('')}</tbody></table></div>
     <div class="pager"><span>${fmtN(Math.min(lim, rows.length))} dari ${fmtN(rows.length)} peserta</span>${rows.length > lim ? '<button class="btn sm" data-act="fgMore">Tampilkan semua</button>' : ''}</div>`;
 }
 function exportFinesGlobal() {
   const g = S.fgData; if (!g) return; const w = fgWin();
   const sheets = [
-    { name: 'Rekap per Peserta', head: ['Username', 'Nama Lengkap', 'Company', 'Departement', 'Jabatan', 'Jumlah Event', 'Hadir (hari)', 'Terlambat (kali)', 'Tidak Hadir (hari)', 'Denda Terlambat (Rp)', 'Denda Tidak Hadir (Rp)', 'Denda Lain (Rp)', 'Total Denda (Rp)'],
-      rows: g.persons.map(p => [p.username, p.nama, p.company, p.dept, p.jabatan, p.ev, p.hadir, p.telat, p.absen, p.dendaTelat, p.dendaAbsen, p.dendaLain, p.total]), widths: [18, 28, 28, 30, 32, 13, 12, 15, 17, 20, 22, 16, 18], money: [9, 10, 11, 12] },
+    { name: 'Rekap per Peserta', head: ['Username', 'Nama Lengkap', 'Company', 'Departement', 'Jabatan', 'Jumlah Event', 'Hadir (hari)', 'Terlambat (kali)', 'Tidak Hadir (hari)', 'Izin (hari)', 'Denda Terlambat (Rp)', 'Denda Tidak Hadir (Rp)', 'Denda Lain (Rp)', 'Total Denda (Rp)'],
+      rows: g.persons.map(p => [p.username, p.nama, p.company, p.dept, p.jabatan, p.ev, p.hadir, p.telat, p.absen, p.izin || 0, p.dendaTelat, p.dendaAbsen, p.dendaLain, p.total]), widths: [18, 28, 28, 30, 32, 13, 12, 15, 17, 12, 20, 22, 16, 18], money: [10, 11, 12, 13] },
     { name: 'Per Event', head: ['Mulai', 'Selesai', 'Event', 'Peserta di Daftar', 'Tarif Terlambat (Rp)', 'Tarif Tidak Hadir (Rp)', 'Orang Terlambat', 'Orang Tidak Hadir', 'Total Denda (Rp)'],
       rows: g.rs.map(({ e, r }) => [e.tanggalMulai, e.tanggalSelesai, e.nama, r.rosterCount, e.dendaTelat, e.dendaAbsen, r.totals.orangTelat, r.rosterCount ? r.totals.orangAbsen : 'butuh daftar', r.totals.total]), widths: [13, 13, 44, 17, 20, 22, 16, 17, 18], money: [4, 5, 8] },
     { name: 'Denda Lain', head: ['Event', 'Username', 'Nama Lengkap', 'Jenis Pelanggaran', 'Nominal (Rp)', 'Catatan', 'Dicatat'],
@@ -4428,7 +4430,7 @@ async function loadFines(id) {
 function finRows() {
   const { q, f } = S.finQ, qq = q.toLowerCase();
   return S.fin.persons.filter(p => (!qq || (p.username + ' ' + p.nama + ' ' + p.dept + ' ' + p.company).toLowerCase().includes(qq)) &&
-    (!f || (f === 'denda' && p.total > 0) || (f === 'absen' && p.absen > 0) || (f === 'telat' && p.telat > 0) || (f === 'lain' && p.dendaLain > 0)));
+    (!f || (f === 'denda' && p.total > 0) || (f === 'absen' && p.absen > 0) || (f === 'telat' && p.telat > 0) || (f === 'lain' && p.dendaLain > 0) || (f === 'izin' && p.izin > 0)));
 }
 function drawFines() {
   const r = S.fin, host = $('#fineHost'); if (!host) return;
@@ -4438,7 +4440,7 @@ function drawFines() {
   <div class="fine-sum">
     <div><small>Total Denda</small><b>${rupiah(t.total)}</b></div>
     <div><small>Terlambat · ${fmtN(t.orangTelat)} orang</small><b>${rupiah(t.telat)}</b></div>
-    <div><small>Tidak Hadir · ${noRoster ? 'butuh daftar' : fmtN(t.orangAbsen) + ' orang'}</small><b>${noRoster ? '—' : rupiah(t.absen)}</b></div>
+    <div><small>Tidak Hadir · ${noRoster ? 'butuh daftar' : fmtN(t.orangAbsen) + ' orang'}${t.orangIzin ? ' · ' + fmtN(t.orangIzin) + ' izin' : ''}</small><b>${noRoster ? '—' : rupiah(t.absen)}</b></div>
     <div><small>Pelanggaran Lain · ${fmtN(r.fines.length)} catatan</small><b>${rupiah(t.lain)}</b></div>
   </div>
   <div class="fine-act">
@@ -4446,14 +4448,16 @@ function drawFines() {
     <button class="btn" data-act="tplRoster">${ic('download', 16)}Template Excel</button>
     ${noRoster ? '' : `<button class="btn danger" data-act="clearRoster">${ic('trash', 16)}Hapus Daftar</button>`}
     <button class="btn" data-act="addFine">${ic('plus', 16)}Denda Lain</button>
+    <button class="btn" data-act="addIzin">${ic('plus', 16)}Catat Izin</button>
     <button class="btn primary" data-act="exportFines">${ic('download', 16)}Export Rekap Denda</button>
   </div>
   <p class="hint" style="margin:10px 0">Tarif: terlambat <b>${rupiah(ev.dendaTelat)}</b> per kehadiran terlambat · tidak hadir <b>${rupiah(ev.dendaAbsen)}</b> per hari event. ${noRoster
     ? 'Daftar peserta <b>belum diupload</b> (opsional): saat ini hanya denda terlambat &amp; denda lain yang dihitung, siapa yang tidak hadir belum bisa diketahui.'
     : `Daftar peserta: <b>${fmtN(r.rosterCount)}</b> orang. ${r.daysCounted ? `Tidak hadir dihitung untuk ${r.daysCounted} hari event yang sudah selesai.` : 'Denda tidak hadir mulai dihitung setelah hari event selesai (lewat jam selesai) atau hari berikutnya.'}`}</p>
   <div class="toolbar"><input class="input grow" id="finQ" placeholder="Cari username / nama / departement…" value="${esc(S.finQ.q)}">
-    <select class="select" id="finF" style="max-width:220px"><option value="">Semua peserta</option><option value="denda" ${S.finQ.f === 'denda' ? 'selected' : ''}>Ada denda</option><option value="absen" ${S.finQ.f === 'absen' ? 'selected' : ''}>Tidak hadir</option><option value="telat" ${S.finQ.f === 'telat' ? 'selected' : ''}>Terlambat</option><option value="lain" ${S.finQ.f === 'lain' ? 'selected' : ''}>Pelanggaran lain</option></select></div>
+    <select class="select" id="finF" style="max-width:220px"><option value="">Semua peserta</option><option value="denda" ${S.finQ.f === 'denda' ? 'selected' : ''}>Ada denda</option><option value="absen" ${S.finQ.f === 'absen' ? 'selected' : ''}>Tidak hadir</option><option value="telat" ${S.finQ.f === 'telat' ? 'selected' : ''}>Terlambat</option><option value="lain" ${S.finQ.f === 'lain' ? 'selected' : ''}>Pelanggaran lain</option><option value="izin" ${S.finQ.f === 'izin' ? 'selected' : ''}>Izin</option></select></div>
   <div id="finTbl"></div>
+  ${izinSection(r)}
   ${r.fines.length ? `<h4 class="sub-h">Denda Pelanggaran Lain</h4><div class="tblwrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Pelanggaran</th><th style="text-align:right">Nominal</th><th>Catatan</th><th>Dicatat</th><th></th></tr></thead><tbody>${r.fines.map(f => `<tr><td>${esc(f.username)}</td><td><b>${esc(f.nama || '—')}</b></td><td>${esc(f.jenis)}</td><td style="text-align:right;white-space:nowrap">${rupiah(f.nominal)}</td><td>${f.catatan ? esc(f.catatan) : '<span class="muted">—</span>'}</td><td style="white-space:nowrap">${esc(f.dibuat.slice(0, 16))}</td><td><button class="btn sm icon danger" data-act="delFine" data-id="${esc(f.id)}" title="Hapus">${ic('trash', 14)}</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
   let tm; $('#finQ').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { S.finQ.q = e.target.value; S.finQ.all = false; drawFineTable(); }, 250); };
   $('#finF').onchange = e => { S.finQ.f = e.target.value; S.finQ.all = false; drawFineTable(); };
@@ -4463,12 +4467,92 @@ function drawFineTable() {
   const rows = finRows(), lim = S.finQ.all ? rows.length : 100, host = $('#finTbl'); if (!host) return;
   if (!rows.length) return host.innerHTML = `<div class="empty">${S.fin.persons.length ? 'Tidak ada peserta yang cocok.' : 'Belum ada data. Upload daftar peserta atau tunggu peserta presensi.'}</div>`;
   const m = v => v ? rupiah(v) : '<span class="muted">—</span>';
-  host.innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1250px"><thead><tr><th>Username</th><th>Nama Lengkap</th><th>Company</th><th>Departement</th><th>Hadir</th><th>Terlambat</th><th>Tidak Hadir</th><th style="text-align:right">Denda Terlambat</th><th style="text-align:right">Denda Tdk Hadir</th><th style="text-align:right">Denda Lain</th><th style="text-align:right">Total Denda</th></tr></thead><tbody>${rows.slice(0, lim).map(p => `<tr>
+  host.innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1250px"><thead><tr><th>Username</th><th>Nama Lengkap</th><th>Company</th><th>Departement</th><th>Hadir</th><th>Terlambat</th><th>Tidak Hadir</th><th>Izin</th><th style="text-align:right">Denda Terlambat</th><th style="text-align:right">Denda Tdk Hadir</th><th style="text-align:right">Denda Lain</th><th style="text-align:right">Total Denda</th></tr></thead><tbody>${rows.slice(0, lim).map(p => `<tr>
     <td>${esc(p.username)}</td><td><b>${esc(p.nama || '—')}</b>${p.inRoster || !S.fin.rosterCount ? '' : ' <span class="pill closed" title="Tidak ada di daftar peserta">di luar daftar</span>'}</td><td>${esc(p.company)}</td><td>${esc(p.dept)}</td>
     <td>${fmtN(p.hadir)}</td><td>${p.telat ? `<span class="pill closed" style="background:rgba(245,158,11,.15);color:var(--warn)">${p.telat}×</span>` : '<span class="muted">—</span>'}</td>
     <td>${p.absen ? `<span class="pill closed" title="${esc(p.absenDays.map(fmtDate).join(', '))}">${p.absen} hari</span>` : '<span class="muted">—</span>'}</td>
+    <td>${p.izin ? `<span class="pill closed" style="background:rgba(59,130,246,.15);color:var(--info)" title="${esc((p.izinDays || []).map(fmtDate).join(', '))}">${p.izin} hari</span>` : '<span class="muted">—</span>'}</td>
     <td style="text-align:right;white-space:nowrap">${m(p.dendaTelat)}</td><td style="text-align:right;white-space:nowrap">${m(p.dendaAbsen)}</td><td style="text-align:right;white-space:nowrap">${m(p.dendaLain)}</td><td style="text-align:right;white-space:nowrap"><b>${p.total ? rupiah(p.total) : '—'}</b></td></tr>`).join('')}</tbody></table></div>
     <div class="pager"><span>${fmtN(Math.min(lim, rows.length))} dari ${fmtN(rows.length)} peserta</span>${rows.length > lim ? '<button class="btn sm" data-act="finAll">Tampilkan semua</button>' : ''}</div>`;
+}
+
+/* ---------- Izin peserta (bukti wajib, maks. H+1) ---------- */
+function izinBukti(z) {
+  const b = z.bukti;
+  return b ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info);word-break:break-word">${ic(b.t === 'link' ? 'open' : 'clip', 14)} ${esc(b.name || 'Bukti')}</a>` : '<span class="muted">—</span>';
+}
+function izinSection(r) {
+  const l = r.izin || [], aktif = l.filter(z => z.status === 'Aktif').length, ev = r.event;
+  const head = `<h4 class="sub-h">Izin Peserta <span class="muted" style="font-weight:400">· ${fmtN(aktif)} aktif</span></h4>`;
+  const rule = `Izin dicatat dengan <b>bukti wajib</b> (screenshot chat izin / persetujuan approver, atau link), paling lambat <b>H+${r.izinMaxHari}</b> dari tanggal event.${ev.approver ? ` Approver event ini: <b>${esc(ev.approver)}</b>.` : ' Approver belum diisi (bisa diisi lewat Edit event).'} Izin aktif tidak kena denda tidak hadir; kalau dibatalkan, denda berlaku lagi.`;
+  if (!l.length) return `${head}<p class="hint">${rule}</p>`;
+  return `${head}<p class="hint" style="margin-bottom:8px">${rule}</p><div class="tblwrap"><table class="tbl" style="min-width:1050px"><thead><tr><th>Username</th><th>Nama</th><th>Tanggal</th><th>Alasan</th><th>Approver</th><th>Bukti</th><th>Status</th><th>Dicatat</th><th></th></tr></thead><tbody>${l.map(z => `<tr>
+    <td>${esc(z.username)}</td><td><b>${esc(z.nama || '—')}</b></td><td style="white-space:nowrap">${fmtDate(z.tanggal)}</td><td>${esc(z.alasan)}</td><td>${esc(z.approver)}</td><td>${izinBukti(z)}</td>
+    <td>${z.status === 'Aktif' ? '<span class="pill open">Aktif</span>' : `<span class="pill closed">Dibatalkan</span><div class="muted" style="font-size:12px;margin-top:4px">${esc(z.alasanBatal || '')}</div>`}</td>
+    <td style="white-space:nowrap">${esc(z.dibuat.slice(0, 16))}</td>
+    <td style="white-space:nowrap">${z.status === 'Aktif' ? `<button class="btn sm danger" data-act="izinCancel" data-id="${esc(z.id)}">Batalkan</button>` : `<button class="btn sm" data-act="izinRestore" data-id="${esc(z.id)}">Aktifkan lagi</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function izinForm() {
+  const r = S.fin; if (!r) return;
+  const ev = r.event, days = r.izinDays || [], open = days.filter(x => x.open), max = r.izinMaxHari;
+  if (!open.length) return toast(`Semua hari event ini sudah lewat batas pencatatan izin (H+${max}).`, 'bad');
+  const pool = r.persons.filter(p => p.inRoster || !r.rosterCount);
+  openModal(`<div class="modal" style="max-width:560px"><div class="modal-h"><h3>Catat Izin Peserta</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+  <form id="izf"><div class="modal-b">
+    <div class="field"><label>Peserta (username) *</label><input class="input" name="username" list="izUsers" autocomplete="off" placeholder="ketik username atau nama…"><datalist id="izUsers">${pool.slice(0, 3000).map(p => `<option value="${esc(p.username)}">${esc(p.nama)}</option>`).join('')}</datalist><span class="hint" id="izWho"></span></div>
+    <div class="two"><div class="field"><label>Berlaku untuk</label><select class="select" name="cakupan" id="izCak"><option value="satu">Satu hari</option>${open.length > 1 ? '<option value="semua">Semua hari yang masih bisa dicatat</option>' : ''}</select></div>
+      <div class="field" id="izTglBox"><label>Tanggal izin *</label><select class="select" name="tanggal">${open.map(x => `<option value="${x.d}">${fmtDate(x.d)} (batas ${fmtDate(x.batas)})</option>`).join('')}</select></div></div>
+    <div class="field"><label>Alasan izin *</label><textarea class="input" name="alasan" rows="2" maxlength="300" placeholder="contoh: dinas luar kota, sakit, keperluan keluarga"></textarea></div>
+    <div class="field"><label>Approver / yang menyetujui *</label><input class="input" name="approver" maxlength="120" value="${esc(ev.approver || '')}" placeholder="nama atasan atau user approval"></div>
+    <div class="field"><label>Bukti persetujuan izin * <span class="muted">(screenshot chat ke atasan / approval)</span></label>
+      <input class="input" type="file" id="izFile" accept=".${EV_EXT.join(',.')}">
+      <span class="hint">Foto/PDF dan sebagainya, maks ${EV_MAX / 1048576} MB, disimpan di Google Drive. Atau isi link di bawah.</span>
+      <div class="toolbar" style="margin:6px 0 0"><input class="input" name="linkName" placeholder="Nama link (opsional)" style="max-width:180px"><input class="input grow" name="link" placeholder="https://… link bukti (Drive, dll)"></div></div>
+    <p class="hint">Izin hanya bisa dicatat sampai <b>H+${max}</b> dari tanggal event. Izin yang tercatat otomatis tidak kena denda tidak hadir.</p>
+    <div id="izErr"></div></div>
+  <div class="modal-f"><button type="button" class="btn" data-act="closeModal">Batal</button><button class="btn primary" type="submit" id="izSave">Simpan Izin</button></div></form></div>`);
+  const f = $('#izf'), byU = u => pool.find(p => p.username === u.trim().toLowerCase().replace(/\s+/g, ''));
+  const sync = () => { $('#izTglBox').style.display = $('#izCak').value === 'semua' ? 'none' : ''; };
+  $('#izCak').onchange = sync; sync();
+  f.username.addEventListener('input', () => { const p = byU(f.username.value); $('#izWho').textContent = p ? `${p.nama}${p.dept ? ' · ' + p.dept : ''}` : (f.username.value && r.rosterCount ? 'Username tidak ada di Daftar Peserta event ini.' : ''); });
+  f.onsubmit = async e => {
+    e.preventDefault(); const fd = Object.fromEntries(new FormData(f).entries()), p = byU(fd.username || '');
+    const bad = m => { $('#izErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(m)}</div></div>`; };
+    if (!fd.username.trim()) return bad('Username peserta wajib diisi.');
+    if (r.rosterCount && !p) return bad('Peserta tidak ada di Daftar Peserta event ini.');
+    if (fd.alasan.trim().length < 3) return bad('Alasan izin wajib diisi.');
+    if (!fd.approver.trim()) return bad('Nama approver wajib diisi.');
+    const file = $('#izFile').files[0], link = (fd.link || '').trim();
+    if (!file && !link) return bad('Bukti wajib dilampirkan: unggah file atau isi link.');
+    const b = $('#izSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+    try {
+      let filePayload = null;
+      if (file) {
+        const ext = (file.name.match(/\.([a-z0-9]{1,5})$/i) || [])[1];
+        if (!ext || !EV_EXT.includes(ext.toLowerCase())) throw new Error('Jenis file bukti tidak diizinkan.');
+        const f2 = await evShrink(file);
+        if (f2.size > EV_MAX) throw new Error(`Ukuran file maksimal ${EV_MAX / 1048576} MB.`);
+        filePayload = { name: f2.name, data: await fileToB64(f2) };
+      }
+      const x = await adm('izinAdd', { izin: { eventId: S.evId, username: fd.username, nama: p ? p.nama : '', tanggal: fd.tanggal, semuaHari: fd.cakupan === 'semua',
+        alasan: fd.alasan, approver: fd.approver, link, linkName: fd.linkName, file: filePayload } }, { timeout: 120000 });
+      closeModal(); toast(`Izin tercatat (${x.added} hari)${x.skipped && x.skipped.length ? `, ${x.skipped.length} hari dilewati` : ''}`, 'ok'); loadFines(S.evId);
+    } catch (err) { bad(err.message); b.disabled = false; b.textContent = 'Simpan Izin'; }
+  };
+}
+function izinCancelForm(id) {
+  const z = ((S.fin || {}).izin || []).find(x => x.id === id); if (!z) return;
+  openModal(`<div class="modal" style="max-width:480px"><div class="modal-h"><h3>Batalkan Izin</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+  <form id="izc"><div class="modal-b"><p class="muted"><b>${esc(z.nama || z.username)}</b> · ${fmtDate(z.tanggal)}. Setelah dibatalkan, jika peserta tidak presensi pada tanggal itu, denda tidak hadir berlaku lagi.</p>
+    <div class="field"><label>Alasan pembatalan *</label><textarea class="input" name="alasan" rows="2" maxlength="300" placeholder="contoh: bukti tidak sesuai / bukan disetujui approver event"></textarea></div><div id="izcErr"></div></div>
+  <div class="modal-f"><button type="button" class="btn" data-act="closeModal">Kembali</button><button class="btn primary" type="submit" id="izcSave" style="background:var(--bad);border-color:var(--bad)">Batalkan Izin</button></div></form></div>`);
+  $('#izc').onsubmit = async e => {
+    e.preventDefault(); const alasan = e.target.alasan.value.trim();
+    if (alasan.length < 3) { $('#izcErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>Alasan pembatalan wajib diisi.</div></div>`; return; }
+    const b = $('#izcSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+    try { await adm('izinCancel', { id, alasan }); closeModal(); toast('Izin dibatalkan', 'ok'); loadFines(S.evId); }
+    catch (err) { $('#izcErr').innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(err.message)}</div></div>`; b.disabled = false; b.textContent = 'Batalkan Izin'; }
+  };
 }
 const PRESET_DENDA = [
   { jenis: 'Kamera tidak aktif tanpa pemberitahuan (Zoom/Meet)', nominal: 50000 },
@@ -4503,11 +4587,12 @@ function saveBlob(blob, name) { const a = document.createElement('a'); a.href = 
 const safeName = s => String(s || '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-');
 function exportFines() {
   const r = S.fin; if (!r) return;
-  const P2 = r.persons.map(p => [p.username, p.nama, p.company, p.dept, p.jabatan, p.inRoster || !r.rosterCount ? 'Ya' : 'Di luar daftar', p.hadir, p.telat, p.absen, p.dendaTelat, p.dendaAbsen, p.dendaLain, p.total]);
+  const P2 = r.persons.map(p => [p.username, p.nama, p.company, p.dept, p.jabatan, p.inRoster || !r.rosterCount ? 'Ya' : 'Di luar daftar', p.hadir, p.telat, p.absen, p.izin || 0, p.dendaTelat, p.dendaAbsen, p.dendaLain, p.total]);
   const sheets = [
-    { name: 'Rekap Denda', head: ['Username', 'Nama Lengkap', 'Company', 'Departement', 'Jabatan', 'Di Daftar Peserta', 'Hadir (hari)', 'Terlambat (kali)', 'Tidak Hadir (hari)', 'Denda Terlambat (Rp)', 'Denda Tidak Hadir (Rp)', 'Denda Lain (Rp)', 'Total Denda (Rp)'], rows: P2, widths: [18, 28, 28, 30, 32, 16, 12, 15, 17, 20, 22, 16, 18], money: [9, 10, 11, 12] },
+    { name: 'Rekap Denda', head: ['Username', 'Nama Lengkap', 'Company', 'Departement', 'Jabatan', 'Di Daftar Peserta', 'Hadir (hari)', 'Terlambat (kali)', 'Tidak Hadir (hari)', 'Izin (hari)', 'Denda Terlambat (Rp)', 'Denda Tidak Hadir (Rp)', 'Denda Lain (Rp)', 'Total Denda (Rp)'], rows: P2, widths: [18, 28, 28, 30, 32, 16, 12, 15, 17, 12, 20, 22, 16, 18], money: [10, 11, 12, 13] },
     { name: 'Denda Lain', head: ['Username', 'Nama Lengkap', 'Jenis Pelanggaran', 'Nominal (Rp)', 'Catatan', 'Dicatat'], rows: r.fines.map(f => [f.username, f.nama, f.jenis, f.nominal, f.catatan, f.dibuat]), widths: [18, 28, 46, 16, 40, 20], money: [3] }
   ];
+  if ((r.izin || []).length) sheets.push({ name: 'Izin', head: ['Username', 'Nama Lengkap', 'Tanggal', 'Alasan', 'Approver', 'Bukti', 'Status', 'Dicatat', 'Alasan Batal'], rows: r.izin.map(z => [z.username, z.nama, z.tanggal, z.alasan, z.approver, z.bukti ? z.bukti.url : '', z.status, z.dibuat, z.alasanBatal]), widths: [18, 28, 13, 40, 28, 50, 13, 20, 36], money: [] });
   saveBlob(xlsxBook(sheets), `rekap-denda-${safeName(r.event.nama)}-${fmtDate(jktToday())}.xlsx`);
   toast('Rekap denda diekspor ke Excel', 'ok');
 }
@@ -4642,7 +4727,7 @@ function rpAgg(evs, ambang) {
     hadirPct: target ? Math.round(hadirUnik / target * 100) : null, hadirUnik, target, eventBertarget: bt.length,
     tepatPct: dicatat ? Math.round((dicatat - telat) / dicatat * 100) : null, telat,
     rataTelat: telat ? Math.round(rpSum(evs, e => (e.rataTelat || 0) * (e.telat || 0)) / telat) : 0,
-    absenBase, absenOrang, absenPct: absenBase ? Math.round(absenOrang / absenBase * 100) : null,
+    absenBase, absenOrang, izinOrang: rpSum(evs, e => e.izinOrang), absenPct: absenBase ? Math.round(absenOrang / absenBase * 100) : null,
     dendaTelat: dT, dendaAbsen: dA, dendaLain: dL, dendaTotal: dT + dA + dL,
     evalN: bt.filter(e => e.pct != null && e.pct < ambang).length, evalBase: bt.length, tanpaTarget: evs.filter(e => !e.target).length
   };
@@ -4707,7 +4792,7 @@ function reportInner(d) {
     ${rcard({ icon: 'calendar', color: 'var(--s2)', label: 'Event Terlaksana', k: 'rEvent', value: fmtN(c.terlaksana), detail: `${fmtN(c.selesai)} selesai · ${fmtN(c.berjalan)} berjalan`, tr: trend(c.terlaksana, p.terlaksana, { neutral: true }), viz: `<div class="viz">${spark(sEvent, 'var(--s2)')}</div>` })}
     <div class="kpi ring" data-act="kpi" data-k="rHadir" role="button" tabindex="0" aria-label="Rincian Tingkat Kehadiran"><div class="lab">Tingkat Kehadiran</div>${ringSvg(c.hadirPct)}<div class="sub" style="justify-content:center">${c.hadirPct == null ? '<span>Belum ada event selesai ber-target</span>' : `<span>${fmtN(c.hadirUnik)} dari ${fmtN(c.target)} target · ${fmtN(c.eventBertarget)} event</span>${trend(c.hadirPct, p.hadirPct, { unit: ' poin' })}`}</div></div>
     ${rcard({ icon: 'clock', color: 'var(--ok)', label: 'Ketepatan Waktu', k: 'rTepat', value: c.tepatPct == null ? '—' : c.tepatPct + '%', detail: c.tepatPct == null ? 'Jam mulai event belum diisi' : `${fmtN(c.telat)} terlambat${c.telat ? ' · rata-rata ' + c.rataTelat + ' mnt' : ''}`, tr: c.tepatPct == null ? '' : trend(c.tepatPct, p.tepatPct, { unit: ' poin' }), viz: segBar(tepat, [{ c: 'var(--ok)', t: 'Tepat' }, { c: 'var(--warn)', t: 'Telat' }]) })}
-    ${rcard({ icon: 'user', color: 'var(--s7)', label: 'Tidak Hadir', k: 'rAbsen', value: c.absenBase ? fmtN(c.absenOrang) : '—', detail: c.absenBase ? `${c.absenPct}% dari ${fmtN(c.absenBase)} terundang` : 'Butuh Daftar Peserta di event', tr: c.absenBase ? trend(c.absenPct, p.absenPct, { unit: ' poin', inv: true }) : '', viz: segBar(absen, [{ c: 'var(--ok)', t: 'Hadir' }, { c: 'var(--bad)', t: 'Absen' }]) })}
+    ${rcard({ icon: 'user', color: 'var(--s7)', label: 'Tidak Hadir', k: 'rAbsen', value: c.absenBase ? fmtN(c.absenOrang) : '—', detail: c.absenBase ? `${c.absenPct}% dari ${fmtN(c.absenBase)} terundang${c.izinOrang ? ' · ' + fmtN(c.izinOrang) + ' izin' : ''}` : 'Butuh Daftar Peserta di event', tr: c.absenBase ? trend(c.absenPct, p.absenPct, { unit: ' poin', inv: true }) : '', viz: segBar(absen, [{ c: 'var(--ok)', t: 'Hadir' }, { c: 'var(--bad)', t: 'Absen' }]) })}
     ${rcard({ icon: 'layers', color: 'var(--s4)', label: 'Estimasi Denda', k: 'rDenda', value: rpK(c.dendaTotal), detail: `Telat ${rpK(c.dendaTelat)} · Absen ${rpK(c.dendaAbsen)}${c.dendaLain ? ' · Lain ' + rpK(c.dendaLain) : ''}`, tr: trend(c.dendaTotal, p.dendaTotal, { inv: true, fmt: rpK }), viz: `<div class="viz">${sDenda.some(v => v > 0) ? spark(sDenda, 'var(--s4)') : segBar([], [{ c: 'var(--warn)', t: 'Telat' }, { c: 'var(--bad)', t: 'Absen' }])}</div>` })}
     ${rcard({ icon: evalBad ? 'alert' : 'check', color: evCol, label: 'Perlu Evaluasi', k: 'rEval', value: fmtN(c.evalN), valColor: evCol, cls: evalBad ? 'warn-c' : '', detail: c.evalBase ? `kehadiran &lt; ${R.ambang}% dari ${fmtN(c.evalBase)} event selesai` : 'Belum ada event selesai ber-target', tr: c.tanpaTarget ? `<span>${fmtN(c.tanpaTarget)} event belum ber-target</span>` : '', viz: segBar(evl, [{ c: 'var(--bad)', t: 'Perlu evaluasi' }, { c: 'var(--ok)', t: 'Aman' }]) })}
   </div>`;
@@ -4747,9 +4832,9 @@ function reportPopup(key, d) {
   if (key === 'rAbsen') {
     const l = evs.filter(e => e.absenBase > 0).sort((a, b) => b.absenPct - a.absenPct);
     if (!l.length) return `<div class="empty">Belum ada event dengan Daftar Peserta yang sudah berjalan. Daftar peserta bisa diunggah di form event atau terisi otomatis lewat Blast Undangan.</div>`;
-    return sumBox([['Peserta tidak hadir', fmtN(c.absenOrang)], ['Terundang', fmtN(c.absenBase)], ['Persentase', c.absenPct + '%'], ['Periode sebelumnya', p.absenPct == null ? '—' : p.absenPct + '%']])
+    return sumBox([['Peserta tidak hadir', fmtN(c.absenOrang)], ['Terundang', fmtN(c.absenBase)], ['Persentase', c.absenPct + '%'], ['Izin (tidak dihitung absen)', fmtN(c.izinOrang || 0)], ['Periode sebelumnya', p.absenPct == null ? '—' : p.absenPct + '%']])
       + popTitle('Tidak hadir per event (tertinggi dulu)') + rowsTable(l, [['Event', nm], ['Tidak hadir', e => `<b>${fmtN(e.absenOrang)}</b> dari ${fmtN(e.absenBase)}`], ['Persentase', e => bar(e.absenPct)], ['', go]])
-      + note('Dihitung dari event yang punya Daftar Peserta: peserta terundang yang tidak punya presensi pada hari event yang sudah lewat. Nama-namanya ada di Data Presensi → Rekap Denda.');
+      + note('Dihitung dari event yang punya Daftar Peserta: peserta terundang yang tidak punya presensi pada hari event yang sudah lewat, kecuali yang punya izin aktif (bukti terlampir). Nama-namanya ada di Data Presensi → Rekap Denda.');
   }
   if (key === 'rDenda') {
     const l = evs.filter(e => e.dendaTotal > 0).sort((a, b) => b.dendaTotal - a.dendaTotal);
@@ -4980,6 +5065,12 @@ const ACTIONS = {
   uploadRoster: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.csv,.txt'; i.onchange = () => i.files[0] && importRoster(i.files[0]); i.click(); },
   tplRoster: () => tplRoster(),
   addFine: () => fineForm(),
+  addIzin: () => izinForm(),
+  izinCancel: d => izinCancelForm(d.id),
+  izinRestore: async d => {
+    if (!await confirmBox('Aktifkan kembali izin?', 'Izin ini berlaku lagi dan peserta tidak kena denda tidak hadir pada tanggal tersebut.', 'Aktifkan')) return;
+    try { await adm('izinRestore', { id: d.id }); toast('Izin diaktifkan kembali', 'ok'); loadFines(S.evId); } catch (e) { toast(e.message, 'bad'); }
+  },
   exportFines: () => exportFines(),
   finAll: () => { S.finQ.all = true; drawFineTable(); },
   clearRoster: async () => {
