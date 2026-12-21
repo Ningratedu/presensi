@@ -4740,6 +4740,21 @@ function finRows() {
   return S.fin.persons.filter(p => (!qq || (p.username + ' ' + p.nama + ' ' + p.dept + ' ' + p.company).toLowerCase().includes(qq)) &&
     (!f || (f === 'denda' && p.total > 0) || (f === 'absen' && p.absen > 0) || (f === 'telat' && p.telat > 0) || (f === 'lain' && p.dendaLain > 0) || (f === 'izin' && p.izin > 0)));
 }
+function rosterSum(r) {
+  const inv = r.persons.filter(p => p.inRoster), out = r.persons.filter(p => !p.inRoster && p.hadir), hadir = inv.filter(p => p.hadir).length;
+  const card = (label, n) => `<div><small>${label}</small><b>${fmtN(n)} orang</b></div>`;
+  return `<div class="fine-sum">${card('Diundang (target)', inv.length)}${card('Undangan yang hadir', hadir)}${card('Undangan belum hadir', inv.length - hadir)}${card('Hadir di luar undangan', out.length)}</div>
+  ${out.length ? `<div class="fine-act" style="margin-bottom:10px"><button type="button" class="btn" data-act="allToRoster">${ic('plus', 16)}Masukkan semua yang di luar undangan (${fmtN(out.length)})</button></div>` : ''}`;
+}
+async function addToRoster(list) {
+  if (!list.length || !await confirmBox('Masukkan ke daftar peserta?', `${list.length} orang akan masuk Daftar Peserta dan Target Peserta ikut bertambah. Hari event yang tidak dihadiri akan terhitung Tidak Hadir.`, 'Masukkan')) return;
+  const id = S.evId;
+  try {
+    for (let i = 0; i < list.length; i += 500) await adm('inviteSync', { id, people: list.slice(i, i + 500).map(p => ({ username: p.username, nama: p.nama, company: p.company, dept: p.dept, jabatan: p.jabatan, hp: p.hp, email: p.email })) });
+    if (S.fgCache) delete S.fgCache[id];
+    toast(`${fmtN(list.length)} orang dimasukkan ke daftar peserta`, 'ok'); loadFines(id);
+  } catch (e) { toast(e.message, 'bad'); }
+}
 function drawFines() {
   const r = S.fin, host = $('#fineHost'); if (!host) return;
   const ev = r.event, t = r.totals;
@@ -4751,6 +4766,7 @@ function drawFines() {
     <div><small>Tidak Hadir · ${noRoster ? 'butuh daftar' : fmtN(t.orangAbsen) + ' orang'}${t.orangIzin ? ' · ' + fmtN(t.orangIzin) + ' izin' : ''}</small><b>${noRoster ? '—' : rupiah(t.absen)}</b></div>
     <div><small>Pelanggaran Lain · ${fmtN(r.fines.length)} catatan</small><b>${rupiah(t.lain)}</b></div>
   </div>
+  ${noRoster ? '' : rosterSum(r)}
   <div class="fine-act">
     <button class="btn" data-act="uploadRoster">${ic('upload', 16)}${noRoster ? 'Upload Daftar Peserta' : 'Ganti Daftar Peserta'}</button>
     <button class="btn" data-act="tplRoster">${ic('download', 16)}Template Excel</button>
@@ -4776,7 +4792,7 @@ function drawFineTable() {
   if (!rows.length) return host.innerHTML = `<div class="empty">${S.fin.persons.length ? 'Tidak ada peserta yang cocok.' : 'Belum ada data. Upload daftar peserta atau tunggu peserta presensi.'}</div>`;
   const m = v => v ? rupiah(v) : '<span class="muted">—</span>';
   host.innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1250px"><thead><tr><th>Username</th><th>Nama Lengkap</th><th>Company</th><th>Departement</th><th>Hadir</th><th>Terlambat</th><th>Tidak Hadir</th><th>Izin</th><th style="text-align:right">Denda Terlambat</th><th style="text-align:right">Denda Tdk Hadir</th><th style="text-align:right">Denda Lain</th><th style="text-align:right">Total Denda</th></tr></thead><tbody>${rows.slice(0, lim).map(p => `<tr>
-    <td>${esc(p.username)}</td><td><b>${esc(p.nama || '—')}</b>${p.inRoster || !S.fin.rosterCount ? '' : ' <span class="pill closed" title="Tidak ada di daftar peserta">di luar daftar</span>'}</td><td>${esc(p.company)}</td><td>${esc(p.dept)}</td>
+    <td>${esc(p.username)}</td><td><b>${esc(p.nama || '—')}</b>${p.inRoster || !S.fin.rosterCount ? '' : ' <span class="pill closed" title="Tidak ada di daftar peserta">di luar daftar</span> <button type="button" class="btn sm" data-act="toRoster" data-u="' + esc(p.username) + '">Masukkan ke daftar</button>'}</td><td>${esc(p.company)}</td><td>${esc(p.dept)}</td>
     <td>${fmtN(p.hadir)}</td><td>${p.telat ? `<span class="pill closed" style="background:rgba(245,158,11,.15);color:var(--warn)">${p.telat}×</span>` : '<span class="muted">—</span>'}</td>
     <td>${p.absen ? `<span class="pill closed" title="${esc(p.absenDays.map(fmtDate).join(', '))}">${p.absen} hari</span>` : '<span class="muted">—</span>'}</td>
     <td>${p.izin ? `<span class="pill closed" style="background:rgba(59,130,246,.15);color:var(--info)" title="${esc((p.izinDays || []).map(fmtDate).join(', '))}">${p.izin} hari</span>` : '<span class="muted">—</span>'}</td>
@@ -5357,6 +5373,8 @@ async function blastShareQR() {
 }
 
 const ACTIONS = {
+  toRoster: d => addToRoster(S.fin.persons.filter(p => p.username === d.u)),
+  allToRoster: () => addToRoster(S.fin.persons.filter(p => !p.inRoster && p.hadir)),
   theme: () => toggleTheme(),
   closeModal: () => closeModal(),
   startForm: () => startForm(),
