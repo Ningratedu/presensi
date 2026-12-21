@@ -329,6 +329,11 @@ details.dt summary{cursor:pointer}
 .modal-h h3{font-size:16px}
 .modal-b{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
 .modal-f{padding:14px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--panel)}
+.ev-sec{font-size:13px;font-weight:700;padding-bottom:6px;border-bottom:1px solid var(--line);margin-top:8px}
+#evf .two{align-items:end}
+#pkPanel .toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#pkPanel .toolbar .input{grid-column:1/-1}
+#pkPanel .toolbar .select{max-width:none!important;width:100%}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .qrbox{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
 .qrbox canvas{background:#fff;border-radius:14px;padding:10px;width:260px;height:260px}
@@ -368,6 +373,16 @@ details.dt summary{cursor:pointer}
 .fine-sum>div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.fine-sum small{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}.fine-sum b{font-size:20px;font-variant-numeric:tabular-nums}
 .fine-sum>div:first-child{border-color:var(--primary)}.fine-sum>div:first-child b{color:var(--primary)}
 .fine-act{display:flex;gap:8px;flex-wrap:wrap}.sub-h{margin:20px 0 8px;font-size:14px}
+.pk-sum{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-bottom:8px}
+.pk-panel{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:12px}.pk-panel[hidden]{display:none}
+.pk-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.pk-list{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.pk-row{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}.pk-row:last-child{border-bottom:0}.pk-row:hover{background:var(--panel2)}
+.pk-row input{width:16px;height:16px;flex:none;accent-color:var(--primary)}.pk-row b{display:block;font-size:13px}.pk-row small{color:var(--muted);font-size:12px}
+.inv-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}
+.inv-sum button{text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:inherit;font:inherit;cursor:pointer;transition:.15s}
+.inv-sum button:hover{border-color:var(--line2)}.inv-sum button.on{border-color:var(--primary)}
+.inv-sum small{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}.inv-sum b{font-size:20px}
 @media(max-width:700px){.fine-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #present{position:fixed;inset:0;background:#000;z-index:500;display:flex;align-items:center;justify-content:center;cursor:pointer}
 #present img{max-width:100vw;max-height:100vh;object-fit:contain}
@@ -3886,22 +3901,33 @@ function eventForm(ev) {
   const e = ev || { nama: '', kategori: CONFIG.KATEGORI[0], tanggalMulai: S.today, tanggalSelesai: S.today, jamMulai: '', jamSelesai: '', lokasi: '', pic: '', target: '', status: 'Aktif' };
   openModal(`<div class="modal"><div class="modal-h"><h3>${ev ? 'Edit Event' : 'Buat Event Baru'}</h3><button class="btn icon sm" data-act="closeModal">${ic('x', 16)}</button></div>
   <form id="evf"><div class="modal-b">
+    <input type="hidden" name="target" value="${esc(e.target || '')}">
+    <div class="ev-sec">1. Informasi Event</div>
     <div class="field"><label>Nama Agenda Kegiatan *</label><input class="input" name="nama" value="${esc(e.nama)}" placeholder="contoh: Training Leadership Batch 3" required></div>
-    <div class="two"><div class="field"><label>Kategori</label><select class="select" name="kategori">${[...new Set([...CONFIG.KATEGORI, e.kategori])].map(k => `<option ${k === e.kategori ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
-      <div class="field"><label>Target Peserta</label><input class="input" name="target" type="number" min="0" value="${esc(e.target || '')}" placeholder="opsional"></div></div>
+    <div class="field"><label>Kategori</label><select class="select" name="kategori">${[...new Set([...CONFIG.KATEGORI, e.kategori])].map(k => `<option ${k === e.kategori ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+    <div class="field"><label>Pemateri / PIC</label><input class="input" name="pic" value="${esc(e.pic)}"></div>
+    <div class="ev-sec">2. Jadwal &amp; Lokasi</div>
     <div class="two"><div class="field"><label>Tanggal Mulai * (DD-MM-YYYY)</label>${dateField('tanggalMulai', e.tanggalMulai)}</div>
       <div class="field"><label>Tanggal Selesai (DD-MM-YYYY)</label>${dateField('tanggalSelesai', e.tanggalSelesai)}</div></div>
     <div class="two"><div class="field"><label>Jam Mulai (WIB, 24 jam)</label>${timeField('jamMulai', e.jamMulai)}</div>
       <div class="field"><label>Jam Selesai (WIB, 24 jam)</label>${timeField('jamSelesai', e.jamSelesai)}</div></div>
-    <div class="two"><div class="field"><label>Denda Terlambat (Rp)</label><input class="input" name="dendaTelat" type="number" min="0" step="1" value="${esc(e.dendaTelat ?? CONFIG.DENDA_TELAT)}"></div>
-      <div class="field"><label>Denda Tidak Hadir (Rp)</label><input class="input" name="dendaAbsen" type="number" min="0" step="1" value="${esc(e.dendaAbsen ?? CONFIG.DENDA_ABSEN)}"></div></div>
     <span class="hint" style="margin-top:-6px">Jam mulai dipakai untuk menentukan peserta yang terlambat. Semua waktu memakai WIB.</span>
     <div class="field"><label>Lokasi</label><input class="input" name="lokasi" value="${esc(e.lokasi)}" placeholder="contoh: Aula Kantor Pusat / Zoom"></div>
-    <div class="field"><label>Pemateri / PIC</label><input class="input" name="pic" value="${esc(e.pic)}"></div>
+    <div class="ev-sec">3. Peserta</div>
+    <div class="field"><label>Peserta Undangan (jadi target kehadiran)</label>
+      <div class="pk-sum" id="pkSum"></div>
+      <div class="fine-act"><button type="button" class="btn" id="pkToggle">${ic('users', 16)}Pilih dari Kontak Peserta</button><button type="button" class="btn" id="pkUp">${ic('upload', 16)}Tambah dari Excel</button><button type="button" class="btn sm" data-act="tplRoster">Unduh template</button></div>
+      <input type="file" id="evRoster" accept=".xlsx,.csv,.txt" hidden>
+      <span class="hint" id="evRosterInfo">Target kehadiran otomatis = jumlah peserta yang dipilih. Dipakai juga untuk mengetahui siapa yang tidak hadir &amp; menghitung denda. Boleh dikosongkan.</span>
+      <div class="pk-panel" id="pkPanel" hidden>
+        <div class="toolbar"><input class="input grow" id="pkQ" placeholder="Cari nama / username / departement…"><select class="select" id="pkCo"></select><select class="select" id="pkDe"></select><select class="select" id="pkDg"></select><select class="select" id="pkPo"></select><select class="select" id="pkV" style="max-width:140px"><option value="">Semua</option><option value="sel">Terpilih</option></select></div>
+        <div class="pk-act"><button type="button" class="btn sm" id="pkAll">Pilih semua hasil</button><button type="button" class="btn sm" id="pkNone">Kosongkan pilihan</button><span class="hint" id="pkCnt"></span></div>
+        <div class="pk-list" id="pkList"></div></div></div>
+    <div class="ev-sec">4. Aturan Denda &amp; Izin</div>
+    <div class="two"><div class="field"><label>Denda Terlambat (Rp)</label><input class="input" name="dendaTelat" type="number" min="0" step="1" value="${esc(e.dendaTelat ?? CONFIG.DENDA_TELAT)}"></div>
+      <div class="field"><label>Denda Tidak Hadir (Rp)</label><input class="input" name="dendaAbsen" type="number" min="0" step="1" value="${esc(e.dendaAbsen ?? CONFIG.DENDA_ABSEN)}"></div></div>
     <div class="field"><label>Approver Izin</label><input class="input" name="approver" value="${esc(e.approver || '')}" maxlength="200" placeholder="contoh: atasan langsung / HR / nama user approval event ini"><span class="hint">Yang berwenang menyetujui izin untuk event ini. Dipakai sebagai acuan saat admin mencatat izin (maks. H+1 dari tanggal event, bukti wajib).</span></div>
-    <div class="field"><label>Daftar Peserta (opsional)</label>
-      <input class="input" type="file" id="evRoster" accept=".xlsx,.csv,.txt">
-      <span class="hint" id="evRosterInfo">Excel/CSV dengan kolom username, nama, company, departement, designation (no_hp &amp; email opsional; kalau kosong diambil dari sheet “Kontak Peserta”). Cukup kolom username pun bisa. Dipakai untuk mengetahui siapa yang tidak hadir &amp; menghitung denda. Kosongkan jika cukup target jumlah orang. <button type="button" class="btn sm" data-act="tplRoster" style="margin-left:4px">Unduh template</button></span></div>
+    <div class="ev-sec">5. Status</div>
     <div class="field"><label>Status Presensi</label><select class="select" name="status"><option value="Aktif" ${e.status === 'Aktif' ? 'selected' : ''}>Aktif (QR bisa dipakai)</option><option value="Ditutup" ${e.status === 'Ditutup' ? 'selected' : ''}>Ditutup</option></select>
       <span class="hint">Presensi hanya diterima pada rentang tanggal mulai–selesai selama status Aktif.</span></div>
     <div id="evErr"></div></div>
@@ -3911,12 +3937,62 @@ function eventForm(ev) {
     const m = parseDmy(e.target.value), sel = $('[name=tanggalSelesai]', $('#evf')); if (!m) return;
     const x = parseDmy(sel.value); if (!x || x < m) sel.value = fmtDate(m);
   });
-  let rosterRows = null;
-  $('#evRoster').addEventListener('change', async e => {
-    const f = e.target.files[0], info = $('#evRosterInfo'); rosterRows = null; if (!f) return;
+  // ---- pilih peserta dari daftar (jadi target & roster event) ----
+  const sel = new Map(), pk = { pool: null, loading: false, q: '', co: '', de: '', dg: '', po: '', v: '', lim: 80, dirty: false, had: false };
+  const mk = x => ({ username: x.username, nama: x.nama || '', company: x.company || '', dept: x.dept || '', jabatan: x.jabatan || '', posisi: x.posisi || '', hp: x.hp || '', email: x.email || '' });
+  const sumUpd = () => {
+    const n = sel.size;
+    $('#pkSum').innerHTML = n ? `<b>${fmtN(n)} peserta dipilih</b> <span class="muted">· target kehadiran ${fmtN(n)} orang</span>`
+      : (e.target && !pk.dirty ? `<span class="muted">Target saat ini <b>${fmtN(e.target)}</b> orang (angka). Pilih peserta untuk menggantinya.</span>` : '<span class="muted">Belum ada peserta dipilih (opsional)</span>');
+  };
+  const cacheR = ev && S.fgCache && S.fgCache[ev.id] && Date.now() - S.fgCache[ev.id].t < 90000 ? S.fgCache[ev.id].r : null;
+  const fromFin = r => { if (!r || !r.rosterCount) return; pk.had = true; if (pk.dirty) return; r.persons.filter(x => x.inRoster).forEach(x => { sel.set(x.username, mk(x)); if (pk.pool && !pk.pool.has(x.username)) pk.pool.set(x.username, mk(x)); }); sumUpd(); if (!$('#pkPanel').hidden) pkDraw(); };
+  sumUpd();
+  if (ev) { if (cacheR) fromFin(cacheR); else adm('eventFines', { id: ev.id }).then(fromFin).catch(() => {}); }
+  async function pkLoad() {
+    if (pk.loaded || pk.loading) return; pk.loading = true;
+    $('#pkList').innerHTML = '<div class="skel" style="height:120px;margin:8px"></div>';
+    try {
+      const r = await adm('kontak');   // sumber: sheet "Kontak Peserta"
+      const m = new Map(); r.contacts.forEach(x => { if (x.username) m.set(x.username, mk(x)); });
+      if (pk.pool) pk.pool.forEach((v, k) => m.set(k, { ...v, ...m.get(k), ...Object.fromEntries(Object.entries(v).filter(([, y]) => y)) }));   // hasil upload Excel sebelumnya
+      sel.forEach((v, k) => { if (!m.has(k)) m.set(k, v); });
+      pk.pool = m; pk.loaded = true;
+    } catch (err) { pk.pool = pk.pool || new Map(sel); $('#evRosterInfo').innerHTML = `<b style="color:var(--bad)">Kontak Peserta gagal dimuat: ${esc(err.message)}</b>`; }
+    pk.loading = false;
+    pkOpts();
+    pkDraw();
+  }
+  const F = [['co', 'company', 'pkCo', 'Semua perusahaan'], ['de', 'dept', 'pkDe', 'Semua departemen'], ['dg', 'jabatan', 'pkDg', 'Semua designation'], ['po', 'posisi', 'pkPo', 'Semua posisi']];
+  // pilihan tiap filter mengikuti filter di sebelumnya
+  const pkOpts = () => { let base = [...pk.pool.values()]; F.forEach(([f, k, id, all]) => { const vals = [...new Set(base.map(x => x[k]).filter(Boolean))].sort(); if (!vals.includes(pk[f])) pk[f] = ''; $('#' + id).innerHTML = `<option value="">${all}</option>` + vals.map(v => `<option ${v === pk[f] ? 'selected' : ''}>${esc(v)}</option>`).join(''); if (pk[f]) base = base.filter(x => x[k] === pk[f]); }); };
+  const pkRows = () => { const qq = pk.q.toLowerCase(); return [...pk.pool.values()].filter(x => F.every(([f, k]) => !pk[f] || x[k] === pk[f]) && (pk.v !== 'sel' || sel.has(x.username)) && (!qq || (x.username + ' ' + x.nama + ' ' + x.dept + ' ' + x.company).toLowerCase().includes(qq))).sort((a, b) => (a.nama || a.username).localeCompare(b.nama || b.username)); };
+  function pkDraw() {
+    if (!pk.pool) return; const rows = pkRows();
+    $('#pkCnt').textContent = `${fmtN(rows.length)} ditampilkan · ${fmtN(sel.size)} dipilih`;
+    $('#pkList').innerHTML = rows.length ? rows.slice(0, pk.lim).map(x => `<label class="pk-row"><input type="checkbox" data-u="${esc(x.username)}" ${sel.has(x.username) ? 'checked' : ''}><span><b>${esc(x.nama || x.username)}</b><small>${esc(x.username)} · ${esc(x.company || '—')} · ${esc(x.dept || '—')} · ${esc(x.jabatan || '—')}${x.posisi ? ' · ' + esc(x.posisi) : ''}</small></span></label>`).join('')
+      + (rows.length > pk.lim ? `<div style="text-align:center;padding:8px"><button type="button" class="btn sm" id="pkMore">Tampilkan lebih banyak (${fmtN(rows.length - pk.lim)})</button></div>` : '')
+      : '<div class="empty" style="padding:18px">Tidak ada peserta yang cocok. Tambahkan di sheet “Kontak Peserta” atau lewat Excel.</div>';
+    $$('#pkList input[data-u]').forEach(c => c.onchange = () => { pk.dirty = true; c.checked ? sel.set(c.dataset.u, pk.pool.get(c.dataset.u)) : sel.delete(c.dataset.u); sumUpd(); $('#pkCnt').textContent = `${fmtN(pkRows().length)} ditampilkan · ${fmtN(sel.size)} dipilih`; });
+    const mo = $('#pkMore'); if (mo) mo.onclick = () => { pk.lim += 80; pkDraw(); };
+  }
+  $('#pkToggle').onclick = () => { const pn = $('#pkPanel'); pn.hidden = !pn.hidden; if (!pn.hidden) pkLoad(); };
+  let pkT; $('#pkQ').oninput = e2 => { clearTimeout(pkT); pkT = setTimeout(() => { pk.q = e2.target.value; pk.lim = 80; pkDraw(); }, 200); };
+  F.forEach(([f, , id]) => { $('#' + id).onchange = e2 => { pk[f] = e2.target.value; pk.lim = 80; pkOpts(); pkDraw(); }; });
+  $('#pkV').onchange = e2 => { pk.v = e2.target.value; pk.lim = 80; pkDraw(); };
+  $('#pkAll').onclick = () => { if (!pk.pool) return; pk.dirty = true; pkRows().forEach(x => sel.set(x.username, x)); sumUpd(); pkDraw(); };
+  $('#pkNone').onclick = () => { pk.dirty = true; sel.clear(); sumUpd(); pkDraw(); };
+  $('#pkUp').onclick = () => $('#evRoster').click();
+  $('#evRoster').addEventListener('change', async e2 => {
+    const f = e2.target.files[0], info = $('#evRosterInfo'); if (!f) return;
     info.textContent = 'Membaca file…';
-    try { const r = await readRosterFile(f); rosterRows = r.rows; info.innerHTML = `<b style="color:var(--ok)">${fmtN(r.rows.length)} peserta terbaca</b>${r.dobel || r.kosong ? ` (${fmtN(r.dobel + r.kosong)} baris dobel/kosong dilewati)` : ''}${ev && S.fin && S.fin.rosterCount ? '. Daftar lama akan diganti.' : '.'}`; }
-    catch (err) { e.target.value = ''; info.innerHTML = `<b style="color:var(--bad)">${esc(err.message)}</b>`; }
+    try {
+      const r = await readRosterFile(f); pk.dirty = true;
+      if (!pk.pool) pk.pool = new Map();
+      r.rows.forEach(x => { const o = pk.pool.get(x.username); const m2 = o ? { ...o, ...Object.fromEntries(Object.entries(x).filter(([, v]) => v)) } : mk(x); pk.pool.set(x.username, m2); sel.set(x.username, m2); });
+      info.innerHTML = `<b style="color:var(--ok)">${fmtN(r.rows.length)} peserta dari file ditambahkan ke pilihan</b>${r.dobel || r.kosong ? ` (${fmtN(r.dobel + r.kosong)} baris dobel/kosong dilewati)` : ''}.`;
+      e2.target.value = ''; sumUpd(); pkOpts(); if (!$('#pkPanel').hidden) pkDraw();
+    } catch (err) { e2.target.value = ''; info.innerHTML = `<b style="color:var(--bad)">${esc(err.message)}</b>`; }
   });
   $('#evf').onsubmit = async ev2 => {
     ev2.preventDefault();
@@ -3931,9 +4007,11 @@ function eventForm(ev) {
     fd.jamMulai = j1; fd.jamSelesai = j2;
     const b = $('#evSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
     try {
+      if (sel.size) fd.target = String(sel.size); else if (pk.dirty) fd.target = '';
       const r = await adm('saveEvent', { event: { ...fd, id: ev ? ev.id : '', pic: fd.pic } });
       let rosterMsg = '';
-      if (rosterRows) { try { const x = await adm('saveRoster', { eventId: r.id, rows: rosterRows }); rosterMsg = ` · ${fmtN(x.count)} peserta tersimpan`; } catch (e3) { toast('Event tersimpan, tapi daftar peserta gagal: ' + e3.message, 'bad'); } }
+      if (pk.dirty && sel.size) { try { const x = await adm('saveRoster', { eventId: r.id, rows: [...sel.values()] }); rosterMsg = ` · ${fmtN(x.count)} peserta tersimpan`; if (S.fgCache) delete S.fgCache[r.id]; } catch (e3) { toast('Event tersimpan, tapi daftar peserta gagal: ' + e3.message, 'bad'); } }
+      else if (pk.dirty && pk.had) { try { await adm('clearRoster', { eventId: r.id }); if (S.fgCache) delete S.fgCache[r.id]; rosterMsg = ' · daftar peserta dikosongkan'; } catch (e3) { toast('Event tersimpan, tapi daftar peserta gagal dikosongkan: ' + e3.message, 'bad'); } }
       closeModal(); toast((ev ? 'Event diperbarui' : 'Event dibuat') + rosterMsg, 'ok');
       if (S.view === 'events') loadEvents(); else if (S.view === 'overview') loadOverview(); else if (S.view === 'detail') loadDetail(S.evId);
       if (!ev) { S.tmpEv = { id: r.id, nama: fd.nama, kategori: fd.kategori, tanggalMulai: fd.tanggalMulai, tanggalSelesai: fd.tanggalSelesai || fd.tanggalMulai, jamMulai: fd.jamMulai, jamSelesai: fd.jamSelesai, lokasi: fd.lokasi, pic: fd.pic }; await sleep(300); showQR(r.id); }
@@ -4100,7 +4178,7 @@ async function loadDetail(id) {
   <div class="card"><div class="card-h"><h3>Detail Presensi</h3></div><div id="attHost"></div></div>`;
   const draw = () => { barChart($('#hourChart'), hourPts, { label: 'Presensi per jam' }); const dc = $('#dayChart'); if (dc) barChart(dc, r.byDay.map(x => ({ x: fmtDateShort(x.d), t: fmtDateLong(x.d), v: x.n })), { label: 'Presensi per hari' }); };
   draw(); S.redraw.push(draw);
-  S.att = AttPanel($('#attHost'), { eventId: id }, { filters: false });
+  S.att = DetailPanel($('#attHost'), id);
   S.att.load();
 }
 
@@ -4190,6 +4268,7 @@ function fgEvents() {
 }
 function fgAfterChange(id) {
   if (S.fgCache) delete S.fgCache[id];
+  if (S.view === 'detail' && S.evId === id && S.att && S.att.load) S.att.load();
   if (S.view === 'presensi' && S.pTab === 'fine' && !S.fg.ev) loadGlobalFines();
 }
 function drawFineTab() {
@@ -4546,6 +4625,109 @@ async function importRoster(file) {
 }
 
 /* ---------- panel rekap denda ---------- */
+/* ===== Rekap Event: Daftar Undangan & Status (dari Daftar Peserta + presensi) ===== */
+const INV_ST = { hadir: ['Hadir', 'open'], telat: ['Terlambat', 'warn'], izin: ['Izin', 'upcoming'], absen: ['Tidak Hadir', 'closed'], belum: ['Belum Presensi', ''], luar: ['Di luar daftar', 'warn'] };
+function invStatus(p, r) {
+  if (r.rosterCount && !p.inRoster) return 'luar';
+  if (p.telat > 0) return 'telat';
+  if (p.hadir > 0) return 'hadir';
+  if (p.izin > 0) return 'izin';
+  if (p.absen > 0) return 'absen';
+  return 'belum';
+}
+/* Detail Presensi (Rekap Event): 1 tabel = baris presensi + peserta undangan yang belum hadir / izin / tidak hadir */
+function DetailPanel(host, id) {
+  const st = { q: '', f: '', page: 1, size: 25, rows: [], fin: null, chips: [] };
+  host.innerHTML = '<div data-b></div>';
+  const B = $('[data-b]', host);
+  async function load() {
+    B.innerHTML = '<div class="skel" style="height:240px"></div>';
+    let att, fin = null;
+    try {
+      [att, fin] = await Promise.all([
+        adm('attendance', { filter: { page: 1, pageSize: 25, eventId: id, company: '', q: '', from: '', to: '', all: true } }),
+        adm('eventFines', { id }).catch(() => null)
+      ]);
+    } catch (e) { B.innerHTML = `<div class="banner bad">${ic('alert')}<div>${esc(e.message)}</div></div>`; return; }
+    if (S.view !== 'detail' || S.evId !== id) return;
+    if (fin) (S.fgCache = S.fgCache || {})[id] = { t: Date.now(), r: fin };
+    st.fin = fin && fin.rosterCount ? fin : null;
+    const per = new Map(); if (st.fin) st.fin.persons.forEach(p => per.set(p.username, { p, s: invStatus(p, st.fin) }));
+    const recs = att.rows.map(r => { const x = per.get(r.username); return { kind: 'rec', r, p: x && x.p, s: x ? x.s : (r.status === 'Terlambat' ? 'telat' : 'hadir') }; });
+    const order = { absen: 0, belum: 1, izin: 2 };
+    const inv = st.fin ? st.fin.persons.map(p => ({ kind: 'inv', p, s: invStatus(p, st.fin) })).filter(x => x.s in order)
+      .sort((a, b) => order[a.s] - order[b.s] || (a.p.nama || '').localeCompare(b.p.nama || '')) : [];
+    st.rows = recs.concat(inv); st.page = 1;
+    draw();
+  }
+  const filtered = () => {
+    const qq = st.q.toLowerCase();
+    return st.rows.filter(x => {
+      const p = x.p || x.r, hay = ((p.username || '') + ' ' + (p.nama || '') + ' ' + (p.dept || '') + ' ' + (p.company || '') + ' ' + (p.jabatan || '')).toLowerCase();
+      return (!st.f || (st.f === 'hadir' ? (x.s === 'hadir' || x.s === 'telat') : x.s === st.f)) && (!qq || hay.includes(qq));
+    });
+  };
+  function draw() {
+    const rs = st.rows, fin = st.fin;
+    const cnt = k => new Set(rs.filter(x => k === 'hadir' ? (x.s === 'hadir' || x.s === 'telat') : x.s === k).map(x => (x.p || x.r).username)).size;
+    const chips = [['', 'Semua baris', rs.length], ['hadir', 'Hadir (termasuk terlambat)', cnt('hadir')], ['telat', 'Terlambat', cnt('telat')]]
+      .concat(fin ? [['izin', 'Izin', cnt('izin')], ['absen', 'Tidak Hadir', cnt('absen')], ['belum', 'Belum Presensi', cnt('belum')]] : []);
+    const luar = fin ? fin.persons.filter(p => invStatus(p, fin) === 'luar').length : 0;
+    B.innerHTML = `
+    <div class="inv-sum">${chips.map(([k, l, n]) => `<button type="button" data-f="${k}" class="${st.f === k ? 'on' : ''}"><small>${l}</small><b>${fmtN(n)}</b></button>`).join('')}</div>
+    ${fin ? `<p class="hint" style="margin:0 0 10px">Diundang <b>${fmtN(fin.rosterCount)}</b> orang. ${fin.daysCounted ? `Tidak hadir dihitung untuk ${fin.daysCounted} hari event yang sudah selesai.` : 'Status <b>Tidak Hadir</b> baru muncul setelah hari event selesai; sebelum itu yang belum presensi berstatus <b>Belum Presensi</b>.'}${luar ? ` Ada <b>${fmtN(luar)}</b> orang presensi tapi tidak ada di daftar peserta.` : ''}</p>`
+      : `<div class="banner warn" style="margin-bottom:12px">${ic('alert')}<div><b>Daftar peserta belum diupload</b>, jadi yang belum hadir belum bisa ditampilkan. <button class="btn sm primary" data-act="fgRoster" data-id="${esc(id)}" style="margin-left:8px">${ic('upload', 14)}Upload Daftar Peserta</button> <button class="btn sm" data-act="tplRoster">${ic('download', 14)}Template</button></div></div>`}
+    <div class="toolbar"><input class="input grow" id="dpQ" placeholder="Cari username / nama / departement / jabatan…" value="${esc(st.q)}">
+      ${fin ? `<select class="select" id="dpF" style="max-width:220px"><option value="">Semua status</option>${['hadir', 'telat', 'izin', 'absen', 'belum'].map(k => `<option value="${k}" ${st.f === k ? 'selected' : ''}>${INV_ST[k][0]}</option>`).join('')}</select>` : ''}
+      <button class="btn primary" data-act="exportXlsx">${ic('download', 16)}Export Excel</button></div>
+    <div data-t></div><div class="pager" data-p></div>`;
+    $('#dpQ').oninput = e => { clearTimeout(st.tm); st.tm = setTimeout(() => { st.q = e.target.value; st.page = 1; drawTable(); }, 250); };
+    const sel = $('#dpF'); if (sel) sel.onchange = e => { st.f = e.target.value; st.page = 1; draw(); };
+    $$('.inv-sum button', B).forEach(b => b.onclick = () => { st.f = b.dataset.f; st.page = 1; draw(); });
+    drawTable();
+  }
+  function drawTable() {
+    const rows = filtered(), t = $('[data-t]', B), pg = $('[data-p]', B); if (!t) return;
+    if (!rows.length) { t.innerHTML = '<div class="empty">Tidak ada data yang cocok.</div>'; pg.innerHTML = ''; return; }
+    const pages = Math.max(1, Math.ceil(rows.length / st.size)); st.page = Math.min(st.page, pages);
+    const from = (st.page - 1) * st.size, part = rows.slice(from, from + st.size), dash = '<span class="muted">—</span>';
+    const extra = p => p ? [p.absen ? `Tidak hadir ${p.absen} hari` : '', p.izin ? `Izin ${p.izin} hari` : ''].filter(Boolean).join(' · ') : '';
+    t.innerHTML = `<div class="tblwrap"><table class="tbl att noag"><thead><tr><th>Waktu Presensi</th><th>Karyawan</th><th>Company / Departement</th><th>Jabatan</th><th>Jenis</th><th>Status</th><th>Alasan Terlambat</th><th style="text-align:right">Denda</th><th></th></tr></thead><tbody>${part.map(x => {
+      if (x.kind === 'rec') { const r = x.r, ex = extra(x.p); return `<tr>
+      <td class="c-tm"><b>${fmtTs(r.ts)}</b><span class="sub">Mulai ${r.mulai ? fmtDate(r.mulai.slice(0, 10)) + r.mulai.slice(10) : '—'}</span></td>
+      <td class="c-nm"><b>${esc(r.nama)}</b><span class="sub">${esc(r.username)}</span></td>
+      <td class="c-co"><b>${esc(r.company) || '—'}</b><span class="sub">${esc(r.dept)}</span></td>
+      <td class="c-jb">${esc(r.jabatan) || dash}</td>
+      <td class="c-nw">${esc(r.jenis)}</td>
+      <td class="c-nw">${r.status === 'Terlambat' ? `<span class="pill warn">Telat ${fmtMenit(r.menit)}</span>` : r.status === 'Tepat Waktu' ? '<span class="pill open">Tepat waktu</span>' : dash}${ex ? `<span class="sub">${ex}</span>` : ''}${st.fin && x.p && !x.p.inRoster ? '<span class="sub">Di luar daftar</span>' : ''}</td>
+      <td class="c-as">${r.alasan ? esc(r.alasan) : dash}</td>
+      <td class="c-nw" style="text-align:right">${r.denda ? `<b>${rupiah(r.denda)}</b>` : dash}</td>
+      <td><button class="btn sm icon danger" data-act="delAtt" data-key="${esc(r.key)}" title="Hapus">${ic('trash', 14)}</button></td></tr>`; }
+      const p = x.p, days = x.s === 'absen' && p.absenDays && p.absenDays.length ? p.absenDays.map(fmtDate).join(', ') : x.s === 'izin' && p.izinDays && p.izinDays.length ? p.izinDays.map(fmtDate).join(', ') : '';
+      return `<tr>
+      <td class="c-tm">${days ? `<b>${esc(days)}</b>` : dash}</td>
+      <td class="c-nm"><b>${esc(p.nama || '—')}</b><span class="sub">${esc(p.username)}</span></td>
+      <td class="c-co"><b>${esc(p.company) || '—'}</b><span class="sub">${esc(p.dept)}</span></td>
+      <td class="c-jb">${esc(p.jabatan) || dash}</td><td class="c-nw">${dash}</td>
+      <td class="c-nw"><span class="pill ${INV_ST[x.s][1]}">${INV_ST[x.s][0]}</span></td>
+      <td class="c-as">${dash}</td>
+      <td class="c-nw" style="text-align:right">${x.s === 'absen' && p.dendaAbsen ? `<b>${rupiah(p.dendaAbsen)}</b>` : dash}</td><td></td></tr>`; }).join('')}</tbody></table></div>`;
+    pg.innerHTML = `<span>${fmtN(from + 1)}–${fmtN(Math.min(rows.length, from + st.size))} dari ${fmtN(rows.length)} baris</span>
+      <span style="display:flex;gap:8px;align-items:center"><button class="btn sm" data-pg="-1" ${st.page <= 1 ? 'disabled' : ''}>‹ Sebelumnya</button>Hal ${st.page} / ${pages}<button class="btn sm" data-pg="1" ${st.page >= pages ? 'disabled' : ''}>Berikutnya ›</button></span>`;
+    $$('[data-pg]', pg).forEach(b => b.onclick = () => { st.page += +b.dataset.pg; drawTable(); });
+  }
+  function exportXlsx() {
+    const rows = filtered().map(x => {
+      if (x.kind === 'rec') { const r = x.r; return [INV_ST[x.s][0], fmtTs(r.ts), r.username, r.nama, r.company, r.dept, r.jabatan, r.jenis, r.status, r.menit || '', r.alasan || '', r.denda || 0]; }
+      const p = x.p; return [INV_ST[x.s][0], '', p.username, p.nama, p.company, p.dept, p.jabatan, '', '', '', '', x.s === 'absen' ? (p.dendaAbsen || 0) : 0];
+    });
+    const nm = st.fin ? st.fin.event.nama : (S.sum && S.sum.event ? S.sum.event.nama : 'event');
+    saveBlob(xlsxBook([{ name: 'Detail Presensi', head: ['Status Kehadiran', 'Waktu Presensi', 'Username', 'Nama Lengkap', 'Company', 'Departement', 'Jabatan', 'Jenis', 'Status Waktu', 'Menit Terlambat', 'Alasan Terlambat', 'Denda (Rp)'], rows, widths: [18, 20, 18, 28, 28, 30, 32, 16, 14, 14, 36, 14], money: [11] }]), `detail-presensi-${safeName(nm)}-${fmtDate(jktToday())}.xlsx`);
+    toast(`${fmtN(rows.length)} baris diekspor ke Excel`, 'ok');
+  }
+  return { st, load, exportXlsx };
+}
+
 async function loadFines(id) {
   const host = $('#fineHost'); if (!host) { fgAfterChange(id); return; }
   host.innerHTML = '<div class="skel" style="height:140px"></div>';
