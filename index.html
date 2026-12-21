@@ -3261,7 +3261,7 @@ function tlDetailModal(id) {
         ${it.tanggalSelesai ? row('Tanggal selesai', fmtDate(it.tanggalSelesai)) : ''}
         ${it.catatan ? row('Catatan', `<span style="white-space:pre-line">${esc(it.catatan)}</span>`) : ''}
         ${it.eventNama ? row('Event presensi', `${esc(it.eventNama)}<br><span class="muted">${fmtN(it.hadir || 0)} peserta hadir</span>`) : ''}
-        ${row('Evidence', att.length ? att.map(x => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info);min-width:0;word-break:break-word">${ic(x.t === 'link' ? 'open' : 'clip', 14)} ${esc(x.name)}</a><button class="btn sm icon danger" data-act="tlDetDel" data-id="${esc(it.id)}" data-fid="${esc(x.id)}" title="Hapus lampiran (kalau salah attach)" aria-label="Hapus lampiran">${ic('trash', 14)}</button></div>`).join('') : '<span class="muted">Belum ada evidence</span>')}
+        ${row('Evidence', att.length ? att.map(x => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info);min-width:0;word-break:break-word">${ic(x.t === 'link' ? 'open' : 'clip', 14)} ${esc(x.name)}</a><span style="display:flex;gap:6px;flex-shrink:0;margin-left:auto">${attAct(x)}</span><button class="btn sm icon danger" data-act="tlDetDel" data-id="${esc(it.id)}" data-fid="${esc(x.id)}" title="Hapus lampiran (kalau salah attach)" aria-label="Hapus lampiran">${ic('trash', 14)}</button></div>`).join('') : '<span class="muted">Belum ada evidence</span>')}
       </div>
       <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px"><b>${ic('users', 16)} Presensi</b><span class="muted" id="tlAttSum" style="font-size:12px"></span></div>
         <div id="tlAtt" data-id="${esc(it.id)}">${it.eventId && it.eventNama ? '<div class="skel" style="height:90px"></div>' : `<div class="empty" style="padding:18px 8px">Agenda ini belum tertaut ke event presensi.</div>`}</div></div></div>
@@ -3305,7 +3305,7 @@ const tlItem = id => S.tl && S.tl.items.find(x => x.id === id);
 function evListHtml(it) {
   const l = it.lampiran || [];
   if (!l.length) return '<div class="empty" style="padding:18px 8px">Belum ada evidence untuk agenda ini.</div>';
-  return `<div class="tblwrap"><table class="tbl"><tbody>${l.map(x => `<tr><td class="nm"><b style="word-break:break-word"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info)">${ic(x.t === 'link' ? 'open' : 'clip', 14)} ${esc(x.name)}</a></b><span>${x.t === 'link' ? 'Link' : fmtBytes(x.size || 0)} · ${esc(x.at || '')}</span></td>
+  return `<div class="tblwrap"><table class="tbl"><tbody>${l.map(x => `<tr><td class="nm"><b style="word-break:break-word"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info)">${ic(x.t === 'link' ? 'open' : 'clip', 14)} ${esc(x.name)}</a></b><span>${x.t === 'link' ? 'Link' : fmtBytes(x.size || 0)} · ${esc(x.at || '')}</span></td><td style="white-space:nowrap">${attAct(x)}</td>
     <td style="width:1%"><button class="btn sm icon danger" data-act="tlEvDel" data-fid="${esc(x.id)}" title="Hapus lampiran" aria-label="Hapus lampiran">${ic('trash', 15)}</button></td></tr>`).join('')}</tbody></table></div>`;
 }
 function evidRedraw() {
@@ -4141,9 +4141,22 @@ async function printQR(id) {
 /* =====================================================================
    ADMIN — Rekap per event
    ===================================================================== */
+/* Ringkasan utama event yang punya Daftar Peserta: persentase hanya dari yang diundang */
+function inviteKpis(fin, r) {
+  const inv = fin.persons.filter(p => p.inRoster), hadir = inv.filter(p => p.hadir), out = fin.persons.filter(p => !p.inRoster && p.hadir).length;
+  const belum = inv.length - hadir.length, izin = inv.filter(p => !p.hadir && p.izin).length, telat = hadir.filter(p => p.telat).length;
+  const card = (label, val, sub) => `<div class="kpi"><div class="lab">${label}</div><div class="val">${val}</div><div class="sub"><span>${sub}</span></div></div>`;
+  return `<div class="kpis k5">
+    ${card('Diundang', fmtN(inv.length), 'Target peserta')}
+    ${card('Kehadiran Undangan', (inv.length ? Math.floor(hadir.length / inv.length * 100) : 0) + '%', `${fmtN(hadir.length)} dari ${fmtN(inv.length)} orang`)}
+    ${card(fin.daysCounted ? 'Tidak Hadir' : 'Belum Hadir', fmtN(belum), izin ? `termasuk ${fmtN(izin)} izin` : 'dari daftar undangan')}
+    ${card('Terlambat', fmtN(telat), `orang undangan · ${fmtN(r.terlambat)} presensi telat`)}
+    ${card('Di Luar Undangan', fmtN(out), 'tidak dihitung di persentase')}
+  </div>`;
+}
 async function loadDetail(id) {
   S.evId = id; $('#view').innerHTML = `<div class="skel" style="height:420px"></div>`;
-  let r; try { r = await adm('eventSummary', { id }); } catch (e) { return errView(e); }
+  let r, fin; try { [r, fin] = await Promise.all([adm('eventSummary', { id }), adm('eventFines', { id }).catch(() => null)]); } catch (e) { return errView(e); }
   S.sum = r; const ev = r.event; S.events = S.events || []; if (!S.events.find(x => x.id === id)) S.events.push({ ...ev, count: r.total, unik: r.unik });
   const hrs = r.byHour; let a = hrs.findIndex(v => v), b = hrs.length - 1 - [...hrs].reverse().findIndex(v => v);
   if (a < 0) { a = 8; b = 17; } a = Math.max(0, Math.min(a, b) - 1); b = Math.min(23, Math.max(a + 5, b + 1));
@@ -4159,13 +4172,13 @@ async function loadDetail(id) {
       <button class="btn" data-act="fgOpen" data-id="${esc(ev.id)}">${ic('layers', 16)}Rekap Denda</button>
       <button class="btn" data-act="editEvent" data-id="${esc(ev.id)}">${ic('edit', 16)}Edit</button>
       <button class="btn primary" data-act="exportXlsx">${ic('download', 16)}Export Excel</button></div></div>
-  <div class="kpis k5">
+  ${fin && fin.rosterCount ? inviteKpis(fin, r) : `<div class="kpis k5">
     ${kpi({ icon: 'users', color: 'var(--s1)', label: 'Total Presensi', k: 'dTotal', value: fmtN(r.total), sub: '<span>Seluruh hari event</span>' })}
     ${kpi({ icon: 'user', color: 'var(--s7)', label: 'Peserta Unik', k: 'dUnik', value: fmtN(r.unik), sub: '<span>Karyawan berbeda</span>' })}
     ${kpi({ icon: 'target', color: 'var(--s3)', label: 'Tingkat Kehadiran', k: 'dTingkat', value: r.pct == null ? '—' : r.pct + '%', sub: r.target ? `<span>${fmtN(r.unik)} dari target ${fmtN(r.target)}</span>` : '<span>Target belum diisi</span>' })}
     ${kpi({ icon: 'clock', color: 'var(--warn)', label: 'Terlambat', k: 'dTelat', value: fmtN(r.terlambat), sub: r.terlambat ? `<span>${Math.round(r.terlambat / Math.max(1, r.total) * 100)}% · rata-rata ${r.rataMenitTelat} mnt</span>` : `<span>${ev.jamMulai ? 'Belum ada yang telat' : 'Jam mulai belum diisi'}</span>` })}
     ${kpi({ icon: 'layers', color: 'var(--s2)', label: 'Jenis Kehadiran', k: 'dJenis', value: r.jenis.length ? esc(r.jenis[0].k) : '—', sub: r.jenis.map(j => `<span>${esc(j.k)} ${fmtN(j.n)}</span>`).join('') || '<span>Belum ada data</span>' })}
-  </div>
+  </div>`}
   <div class="grid2 even">
     <div class="card"><div class="card-h"><h3>Waktu Presensi (per jam)</h3></div><div class="chart-host" id="hourChart"></div></div>
     <div class="card"><div class="card-h"><h3>Per Company</h3></div>${hbars(r.company)}</div>
@@ -4673,12 +4686,13 @@ function DetailPanel(host, id) {
     const chips = [['', 'Semua baris', rs.length], ['hadir', 'Hadir (termasuk terlambat)', cnt('hadir')], ['telat', 'Terlambat', cnt('telat')]]
       .concat(fin ? [['izin', 'Izin', cnt('izin')], ['absen', 'Tidak Hadir', cnt('absen')], ['belum', 'Belum Presensi', cnt('belum')]] : []);
     const luar = fin ? fin.persons.filter(p => invStatus(p, fin) === 'luar').length : 0;
+    if (fin) S.fin = fin;
     B.innerHTML = `
-    <div class="inv-sum">${chips.map(([k, l, n]) => `<button type="button" data-f="${k}" class="${st.f === k ? 'on' : ''}"><small>${l}</small><b>${fmtN(n)}</b></button>`).join('')}</div>
     ${fin ? `<p class="hint" style="margin:0 0 10px">Diundang <b>${fmtN(fin.rosterCount)}</b> orang. ${fin.daysCounted ? `Tidak hadir dihitung untuk ${fin.daysCounted} hari event yang sudah selesai.` : 'Status <b>Tidak Hadir</b> baru muncul setelah hari event selesai; sebelum itu yang belum presensi berstatus <b>Belum Presensi</b>.'}${luar ? ` Ada <b>${fmtN(luar)}</b> orang presensi tapi tidak ada di daftar peserta.` : ''}</p>`
       : `<div class="banner warn" style="margin-bottom:12px">${ic('alert')}<div><b>Daftar peserta belum diupload</b>, jadi yang belum hadir belum bisa ditampilkan. <button class="btn sm primary" data-act="fgRoster" data-id="${esc(id)}" style="margin-left:8px">${ic('upload', 14)}Upload Daftar Peserta</button> <button class="btn sm" data-act="tplRoster">${ic('download', 14)}Template</button></div></div>`}
     <div class="toolbar"><input class="input grow" id="dpQ" placeholder="Cari username / nama / departement / jabatan…" value="${esc(st.q)}">
-      ${fin ? `<select class="select" id="dpF" style="max-width:220px"><option value="">Semua status</option>${['hadir', 'telat', 'izin', 'absen', 'belum'].map(k => `<option value="${k}" ${st.f === k ? 'selected' : ''}>${INV_ST[k][0]}</option>`).join('')}</select>` : ''}
+      ${fin ? `<select class="select" id="dpF" style="max-width:220px"><option value="">Semua status</option>${['hadir', 'telat', 'izin', 'absen', 'belum', 'luar'].map(k => `<option value="${k}" ${st.f === k ? 'selected' : ''}>${INV_ST[k][0]}</option>`).join('')}</select>` : ''}
+      ${luar ? `<button type="button" class="btn" data-act="allToRoster">${ic('plus', 16)}Masukkan ${fmtN(luar)} orang luar daftar</button>` : ''}
       <button class="btn primary" data-act="exportXlsx">${ic('download', 16)}Export Excel</button></div>
     <div data-t></div><div class="pager" data-p></div>`;
     $('#dpQ').oninput = e => { clearTimeout(st.tm); st.tm = setTimeout(() => { st.q = e.target.value; st.page = 1; drawTable(); }, 250); };
@@ -4699,7 +4713,7 @@ function DetailPanel(host, id) {
       <td class="c-co"><b>${esc(r.company) || '—'}</b><span class="sub">${esc(r.dept)}</span></td>
       <td class="c-jb">${esc(r.jabatan) || dash}</td>
       <td class="c-nw">${esc(r.jenis)}</td>
-      <td class="c-nw">${r.status === 'Terlambat' ? `<span class="pill warn">Telat ${fmtMenit(r.menit)}</span>` : r.status === 'Tepat Waktu' ? '<span class="pill open">Tepat waktu</span>' : dash}${ex ? `<span class="sub">${ex}</span>` : ''}${st.fin && x.p && !x.p.inRoster ? '<span class="sub">Di luar daftar</span>' : ''}</td>
+      <td class="c-nw">${r.status === 'Terlambat' ? `<span class="pill warn">Telat ${fmtMenit(r.menit)}</span>` : r.status === 'Tepat Waktu' ? '<span class="pill open">Tepat waktu</span>' : dash}${ex ? `<span class="sub">${ex}</span>` : ''}${st.fin && x.p && !x.p.inRoster ? `<span class="sub">Di luar daftar</span><button type="button" class="btn sm" data-act="toRoster" data-u="${esc(x.p.username)}">Masukkan ke daftar</button>` : ''}</td>
       <td class="c-as">${r.alasan ? esc(r.alasan) : dash}</td>
       <td class="c-nw" style="text-align:right">${r.denda ? `<b>${rupiah(r.denda)}</b>` : dash}</td>
       <td><button class="btn sm icon danger" data-act="delAtt" data-key="${esc(r.key)}" title="Hapus">${ic('trash', 14)}</button></td></tr>`; }
@@ -4752,7 +4766,7 @@ async function addToRoster(list) {
   try {
     for (let i = 0; i < list.length; i += 500) await adm('inviteSync', { id, people: list.slice(i, i + 500).map(p => ({ username: p.username, nama: p.nama, company: p.company, dept: p.dept, jabatan: p.jabatan, hp: p.hp, email: p.email })) });
     if (S.fgCache) delete S.fgCache[id];
-    toast(`${fmtN(list.length)} orang dimasukkan ke daftar peserta`, 'ok'); loadFines(id);
+    toast(`${fmtN(list.length)} orang dimasukkan ke daftar peserta`, 'ok'); if (S.view === 'detail') loadDetail(id); else loadFines(id);
   } catch (e) { toast(e.message, 'bad'); }
 }
 function drawFines() {
@@ -4801,9 +4815,15 @@ function drawFineTable() {
 }
 
 /* ---------- Izin peserta (bukti wajib, maks. H+1) ---------- */
+/* File lampiran: tombol Unduh. Link: tombol Salin. */
+function attAct(x) {
+  return x.t === 'link'
+    ? `<button type="button" class="btn sm" data-act="copyUrl" data-url="${esc(x.url)}" title="Salin link">${ic('copy', 14)} Salin</button>`
+    : `<a class="btn sm" href="https://drive.google.com/uc?export=download&id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener noreferrer" title="Unduh file">${ic('download', 14)} Unduh</a>`;
+}
 function izinBukti(z) {
   const b = z.bukti;
-  return b ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info);word-break:break-word">${ic(b.t === 'link' ? 'open' : 'clip', 14)} ${esc(b.name || 'Bukti')}</a>` : '<span class="muted">—</span>';
+  return b ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info);word-break:break-word">${ic(b.t === 'link' ? 'open' : 'clip', 14)} ${esc(b.name || 'Bukti')}</a> ${attAct(b)}` : '<span class="muted">—</span>';
 }
 function izinSection(r) {
   const l = r.izin || [], aktif = l.filter(z => z.status === 'Aktif').length, ev = r.event;
@@ -5499,6 +5519,7 @@ const ACTIONS = {
   },
   fsSlide: d => fsSlide(d.id),
   printQR: d => printQR(d.id),
+  copyUrl: d => { (navigator.clipboard ? navigator.clipboard.writeText(d.url) : Promise.reject()).then(() => toast('Link disalin', 'ok'), () => toast('Gagal menyalin', 'bad')); },
   copyLink: () => { const i = $('#qrLink'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(() => document.execCommand('copy')).finally(() => toast('Link disalin', 'ok')); },
   detail: d => go('detail', d.id),
   exportXlsx: () => S.att && S.att.exportXlsx(),
