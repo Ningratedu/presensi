@@ -348,8 +348,16 @@ details.dt summary{cursor:pointer}
 .admin{transition:grid-template-columns .22s ease}
 .side{transition:visibility .22s}
 @media(min-width:901px){
-  .admin.side-off{grid-template-columns:0 minmax(0,1fr)}
-  .admin.side-off .side{visibility:hidden;overflow:hidden;padding-left:0;padding-right:0;border-right-width:0}
+  .admin.side-off{grid-template-columns:68px minmax(0,1fr)}
+  .admin.side-off .side{padding-left:10px;padding-right:10px;overflow:visible}
+  .admin.side-off .side .pbrand{justify-content:center;padding:6px 0}
+  .admin.side-off .side .pbrand div,.admin.side-off .side .nav span,.admin.side-off .side .theme-row>span{display:none}
+  .admin.side-off .side .pbrand .logo{max-width:44px;height:auto}
+  .admin.side-off .side .nav{justify-content:center;padding:11px 0;position:relative}
+  .admin.side-off .side .theme-row{justify-content:center;padding:0;border:0}
+  .admin.side-off .side .theme-row .btn{font-size:0;position:relative;width:44px;height:40px;justify-content:center}
+  .admin.side-off .side .theme-row .btn::before{content:'◐';font-size:18px}
+  .admin.side-off .side [data-tip]:hover::after,.admin.side-off .side [data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;left:calc(100% + 14px);top:50%;transform:translateY(-50%);background:var(--text);color:var(--panel);font-size:12px;font-weight:600;line-height:1;padding:8px 10px;border-radius:8px;white-space:nowrap;box-shadow:var(--shadow);pointer-events:none;z-index:60}
 }
 #printArea{display:none}
 .menu-btn span{display:inline-flex;align-items:center;gap:8px}.menu-btn em{font-style:normal;font-weight:600;font-size:13px}
@@ -3119,10 +3127,10 @@ function renderAdminShell() {
   $('#app').innerHTML = `<div class="admin${sideIsOff() ? ' side-off' : ''}">
     <aside class="side" id="side">
       <div class="pbrand"><img class="logo" src="${LOGO}" alt="Trusmi Group"><div><b>Presensi Event</b><small>${esc(CONFIG.BRAND)}</small></div></div>
-      ${NAV.map(([k, i, l]) => `<button class="nav" data-act="nav" data-v="${k}" id="nav_${k}">${ic(i)}<span>${l}</span></button>`).join('')}
+      ${NAV.map(([k, i, l]) => `<button class="nav" data-act="nav" data-v="${k}" id="nav_${k}" data-tip="${l}">${ic(i)}<span>${l}</span></button>`).join('')}
       <span class="sp"></span>
-      <div class="theme-row"><span style="display:flex;gap:8px;align-items:center"><span id="themeIc">${themeIcon()}</span>Tema</span><button class="btn sm" data-act="theme">Ganti</button></div>
-      <button class="nav" data-act="logout">${ic('logout')}<span>Keluar</span></button>
+      <div class="theme-row"><span style="display:flex;gap:8px;align-items:center"><span id="themeIc">${themeIcon()}</span>Tema</span><button class="btn sm" data-act="theme" data-tip="Ganti tema">Ganti</button></div>
+      <button class="nav" data-act="logout" data-tip="Keluar">${ic('logout')}<span>Keluar</span></button>
     </aside>
     <div class="main">
       <div class="topbar">
