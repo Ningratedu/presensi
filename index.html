@@ -3245,7 +3245,19 @@ function drawTlTable() {
     <td>${it.pic ? esc(it.pic) : '<span class="muted">—</span>'}</td>
     <td>${tlStatusPill(it)}<div style="margin-top:5px">${tlTimingNote(it)}</div>${it.tanggalSelesai ? `<span class="dt2">Selesai ${fmtDate(it.tanggalSelesai)}</span>` : ''}</td>
     <td>${(() => { const n = (it.lampiran || []).length, need = it.state === 'selesai' && !n; return `<button class="btn sm" data-act="tlEvid" data-id="${esc(it.id)}" title="${need ? 'Belum ada evidence' : 'Lihat / tambah evidence'}"${need ? ' style="color:var(--warn)"' : ''}>${ic('clip', 15)}${n ? fmtN(n) : 'Tambah'}</button>`; })()}</td>
-    <td><div class="acts"><button class="btn sm" data-act="tlDetail" data-id="${esc(it.id)}" title="Lihat detail agenda">${ic('search', 15)}Detail</button>${it.status !== 'Selesai' && it.status !== 'Dibatalkan' ? `<button class="btn sm" data-act="tlDone" data-id="${esc(it.id)}" title="Tandai selesai">${ic('check', 15)}Selesai</button>` : ''}${!(it.eventId && it.eventNama) && it.state !== 'batal' ? `<button class="btn sm icon" data-act="tlMkEvent" data-id="${esc(it.id)}" title="Buat event presensi dari agenda ini" aria-label="Buat event presensi">${ic('calendar', 15)}</button>` : ''}<button class="btn sm icon" data-act="tlEdit" data-id="${esc(it.id)}" title="Edit">${ic('edit', 15)}</button><button class="btn sm icon danger" data-act="tlDel" data-id="${esc(it.id)}" title="Hapus">${ic('trash', 15)}</button></div></td></tr>`).join('')}</tbody></table></div>`;
+    <td><div class="acts"><button class="btn sm" data-act="tlDetail" data-id="${esc(it.id)}" title="Lihat detail agenda">${ic('search', 15)}Detail</button><button class="btn sm" data-act="tlNote" data-id="${esc(it.id)}" title="${esc(it.catatan || 'Belum ada catatan')}">${ic('edit', 15)}Catatan</button>${it.status !== 'Selesai' && it.status !== 'Dibatalkan' ? `<button class="btn sm" data-act="tlDone" data-id="${esc(it.id)}" title="Tandai selesai">${ic('check', 15)}Selesai</button>` : ''}${!(it.eventId && it.eventNama) && it.state !== 'batal' ? `<button class="btn sm icon" data-act="tlMkEvent" data-id="${esc(it.id)}" title="Buat event presensi dari agenda ini" aria-label="Buat event presensi">${ic('calendar', 15)}</button>` : ''}<button class="btn sm icon" data-act="tlEdit" data-id="${esc(it.id)}" title="Edit">${ic('edit', 15)}</button><button class="btn sm icon danger" data-act="tlDel" data-id="${esc(it.id)}" title="Hapus">${ic('trash', 15)}</button></div></td></tr>`).join('')}</tbody></table></div>`;
+}
+function tlNoteModal(id) {
+  const it = tlItem(id); if (!it) return;
+  openModal(`<div class="modal" style="max-width:480px"><div class="modal-h"><h3>Catatan Agenda</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+    <div class="modal-b"><p style="margin:0;font-weight:600;white-space:pre-line">${esc(it.agenda)}</p>
+      <textarea class="input" id="tlNoteTxt" rows="5" maxlength="500" style="height:auto" placeholder="Tulis progres, kendala, atau tindak lanjut…">${esc(it.catatan || '')}</textarea></div>
+    <div class="modal-f"><button class="btn" data-act="closeModal">Batal</button><button class="btn primary" id="tlNoteOk">Simpan</button></div></div>`);
+  $('#tlNoteOk').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try { await adm('setTimelineNote', { id: it.id, catatan: $('#tlNoteTxt').value }); closeModal(); toast('Catatan disimpan', 'ok'); loadTimeline(); }
+    catch (err) { b.disabled = false; toast(err.message, 'bad'); }
+  };
 }
 function tlDetailModal(id) {
   const it = tlItem(id); if (!it) return;
@@ -3265,7 +3277,7 @@ function tlDetailModal(id) {
       </div>
       <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px"><b>${ic('users', 16)} Presensi</b><span class="muted" id="tlAttSum" style="font-size:12px"></span></div>
         <div id="tlAtt" data-id="${esc(it.id)}">${it.eventId && it.eventNama ? '<div class="skel" style="height:90px"></div>' : `<div class="empty" style="padding:18px 8px">Agenda ini belum tertaut ke event presensi.</div>`}</div></div></div>
-    <div class="modal-f">${!(it.eventId && it.eventNama) && it.state !== 'batal' ? `<button class="btn" data-act="tlMkEvent" data-id="${esc(it.id)}">${ic('calendar', 15)}Buat Event Presensi</button>` : ''}<button class="btn" data-act="tlEvid" data-id="${esc(it.id)}">${ic('clip', 15)}Evidence</button><button class="btn" data-act="tlEdit" data-id="${esc(it.id)}">${ic('edit', 15)}Edit</button><button class="btn primary" data-act="closeModal">Tutup</button></div></div>`);
+    <div class="modal-f">${!(it.eventId && it.eventNama) && it.state !== 'batal' ? `<button class="btn" data-act="tlMkEvent" data-id="${esc(it.id)}">${ic('calendar', 15)}Buat Event Presensi</button>` : ''}<button class="btn" data-act="tlEvid" data-id="${esc(it.id)}">${ic('clip', 15)}Evidence</button><button class="btn" data-act="tlNote" data-id="${esc(it.id)}">${ic('edit', 15)}${it.catatan ? 'Ubah Catatan' : 'Input Catatan'}</button><button class="btn" data-act="tlEdit" data-id="${esc(it.id)}">${ic('edit', 15)}Edit</button><button class="btn primary" data-act="closeModal">Tutup</button></div></div>`);
   if (it.eventId && it.eventNama) tlLoadAtt(it);
 }
 async function tlLoadAtt(it) {
@@ -5482,6 +5494,7 @@ const ACTIONS = {
     tlDetailModal(it.id); if (S.view === 'timeline') renderTimeline();      // konfirmasi menutup modal, buka lagi
   },
   tlDetail: d => tlDetailModal(d.id),
+  tlNote: d => tlNoteModal(d.id),
   tlExport: () => tlExport(),
   tlPoster: () => tlPosterModal(),
   tlDone: async d => { try { await adm('setTimelineStatus', { id: d.id, status: 'Selesai' }); toast('Ditandai selesai', 'ok'); loadTimeline(); } catch (e) { toast(e.message, 'bad'); } },
