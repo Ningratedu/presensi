@@ -274,6 +274,10 @@ details.dt summary{cursor:pointer}
 .hb .track{height:8px;border-radius:6px;background:var(--panel2);overflow:hidden}
 .hb .fill{height:100%;border-radius:4px;background:var(--s1)}
 .hb small{color:var(--muted)}
+.tbl th .ts{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font:inherit;color:inherit;white-space:nowrap;border-radius:6px}
+.tbl th .ts:hover{color:var(--text)}.tbl th .ts:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.tbl th .ts i{font-style:normal;font-size:10px;opacity:.45;line-height:1}.tbl th[aria-sort] .ts{color:var(--text)}.tbl th[aria-sort] .ts i{opacity:1;color:var(--primary)}
+.tbl td.no-auto,.tbl th.no-auto{width:1%;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
 .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
 .tbl{width:100%;border-collapse:collapse;min-width:760px}
 .tbl th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:11px 14px;background:var(--panel2);border-bottom:1px solid var(--line);white-space:nowrap}
@@ -4253,7 +4257,7 @@ function AttPanel(host, f0, { filters = true } = {}) {
     const d = st.data, t = $('[data-t]', host); t.classList.remove('loading');
     if (!d.rows.length) { t.innerHTML = `<div class="empty">Belum ada data presensi${st.f.q || st.f.company || st.f.from || st.f.to ? ' yang cocok dengan filter' : ''}.</div>`; $('[data-p]', host).innerHTML = ''; return; }
     const ag = filters;
-    t.innerHTML = `<div class="tblwrap"><table class="tbl att${ag ? '' : ' noag'}"><thead><tr>${ag ? '<th class="c-ag">Agenda</th>' : ''}<th>Waktu Presensi</th><th>Karyawan</th><th>Company / Departement</th><th>Jabatan</th><th>Jenis</th><th>Status</th><th>Alasan Terlambat</th><th style="text-align:right">Denda</th><th></th></tr></thead><tbody>${d.rows.map(r => `<tr>
+    t.innerHTML = `<div class="tblwrap"><table class="tbl att${ag ? '' : ' noag'}" data-no-offset="${(d.page - 1) * d.pageSize}"><thead><tr>${ag ? '<th class="c-ag">Agenda</th>' : ''}<th>Waktu Presensi</th><th>Karyawan</th><th>Company / Departement</th><th>Jabatan</th><th>Jenis</th><th>Status</th><th>Alasan Terlambat</th><th style="text-align:right">Denda</th><th></th></tr></thead><tbody>${d.rows.map(r => `<tr>
       ${ag ? `<td class="c-ag"><b>${esc(r.agenda) || '<span class="muted">—</span>'}</b></td>` : ''}
       <td class="c-tm"><b>${fmtTs(r.ts)}</b><span class="sub">Mulai ${r.mulai ? fmtDate(r.mulai.slice(0, 10)) + r.mulai.slice(10) : '—'}</span></td>
       <td class="c-nm"><b>${esc(r.nama)}</b><span class="sub">${esc(r.username)}</span></td>
@@ -5567,6 +5571,87 @@ const ACTIONS = {
     try { await adm('deleteAttendance', { key: d.key }); toast('Presensi dihapus', 'ok'); if (S.view === 'detail') go('detail', S.evId); else S.att && S.att.load(); } catch (e) { toast(e.message, 'bad'); }
   }
 };
+/* ---------- Semua tabel: kolom No otomatis + tombol urutkan di judul kolom ---------- */
+(function () {
+  const MON = /^(?:[A-Za-z]{3},\s*)?(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/;
+  const val = td => {
+    if (td.dataset.sort != null) return td.dataset.sort;
+    return (td.textContent || '').replace(/\s+/g, ' ').trim();
+  };
+  const num = t => {
+    if (!t || t.length > 26 || !/^[-+(]?(Rp\s?)?\d/.test(t)) return null;
+    const m = t.match(/^[-+(]?(?:Rp\s?)?(-?\d[\d.]*(?:,\d+)?)/); if (!m) return null;
+    const n = parseFloat(m[1].replace(/\./g, '').replace(',', '.'));
+    return isNaN(n) ? null : (/^\(|^-/.test(t) ? -Math.abs(n) : n);
+  };
+  const dat = t => { const m = String(t).match(MON); return m ? +(m[3] + m[2] + m[1] + (m[4] || '00') + (m[5] || '00')) : null; };
+  function keyer(rows, c) {
+    const vs = rows.map(r => val(r.cells[c])).filter(v => v && v !== '—' && v !== '-');
+    if (vs.length && vs.every(v => dat(v) != null)) return v => dat(v);
+    if (vs.length && vs.every(v => num(v) != null)) return v => num(v);
+    return v => v.toLowerCase();
+  }
+  function groups(tb, nCols) {      // baris data + baris penjelas (colspan) yang menempel di bawahnya
+    const g = [];
+    Array.from(tb.rows).forEach(r => {
+      const data = r.cells.length >= nCols - 0 && !Array.from(r.cells).some(c => c.colSpan > 1);
+      if (data || !g.length) g.push({ main: r, extra: [], data });
+      else g[g.length - 1].extra.push(r);
+    });
+    return g;
+  }
+  function sync(t) {
+    const th = t.tHead && t.tHead.rows[0], tb = t.tBodies[0];
+    if (!th || !tb) return;
+    if (!t.dataset.enh) {
+      if (t.querySelector('thead th.no') || t.dataset.nosort != null || th.querySelector('input[type=checkbox]') && false) { t.dataset.enh = 'skip'; return; }
+      const h = document.createElement('th'); h.className = 'no-auto'; h.textContent = 'No'; th.insertBefore(h, th.firstChild);
+      Array.from(th.cells).forEach((c, i) => {
+        if (i === 0 || c.querySelector('input,button') || !c.textContent.trim()) return;
+        c.innerHTML = `<button type="button" class="ts" aria-label="Urutkan ${(c.textContent || '').replace(/"/g, '')}">${c.innerHTML}<i>⇅</i></button>`;
+        c.querySelector('.ts').onclick = () => sort(t, i);
+      });
+      t.dataset.enh = '1';
+    }
+    if (t.dataset.enh !== '1') return;
+    const n = th.cells.length;
+    let k = +t.dataset.noOffset || 0;
+    Array.from(tb.rows).forEach(r => {
+      const first = r.cells[0];
+      const isData = r.cells.length >= n - 1 && !Array.from(r.cells).some(c => c.colSpan > 1);
+      if (first && first.classList.contains('no-auto')) { if (isData) first.textContent = ++k; return; }
+      if (isData) { const td = document.createElement('td'); td.className = 'no-auto'; td.textContent = ++k; r.insertBefore(td, r.firstChild); }
+      else Array.from(r.cells).forEach(c => { if (c.colSpan > 1 && !c.dataset.cs) { c.colSpan += 1; c.dataset.cs = '1'; } });
+    });
+  }
+  function sort(t, col) {
+    const th = t.tHead.rows[0], tb = t.tBodies[0], cell = th.cells[col];
+    const dir = cell.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+    Array.from(th.cells).forEach(c => { c.removeAttribute('aria-sort'); const i = c.querySelector('.ts i'); if (i) i.textContent = '⇅'; });
+    cell.setAttribute('aria-sort', dir); cell.querySelector('.ts i').textContent = dir === 'ascending' ? '▲' : '▼';
+    const gs = groups(tb, th.cells.length).filter(g => g.data), rest = groups(tb, th.cells.length).filter(g => !g.data);
+    const key = keyer(gs.map(g => g.main), col), sgn = dir === 'ascending' ? 1 : -1;
+    const empty = v => !v || v === '—' || v === '-';
+    gs.sort((a, b) => {
+      const x = val(a.main.cells[col]), y = val(b.main.cells[col]);
+      if (empty(x) || empty(y)) return empty(x) && empty(y) ? 0 : empty(x) ? 1 : -1;   // kosong selalu di bawah
+      const kx = key(x), ky = key(y);
+      return (typeof kx === 'number' ? kx - ky : String(kx).localeCompare(String(ky), 'id', { numeric: true })) * sgn;
+    });
+    gs.concat(rest).forEach(g => { tb.appendChild(g.main); g.extra.forEach(r => tb.appendChild(r)); });
+    let k = +t.dataset.noOffset || 0;
+    gs.forEach(g => { g.main.cells[0].textContent = ++k; });
+  }
+  let busy = false, queued = false;
+  const run = () => {
+    queued = false; busy = true;
+    try { document.querySelectorAll('table.tbl').forEach(sync); } catch (e) {}
+    busy = false;
+  };
+  new MutationObserver(() => { if (busy || queued) return; queued = true; requestAnimationFrame(run); })
+    .observe(document.body, { childList: true, subtree: true });
+  requestAnimationFrame(run);
+})();
 document.addEventListener('change', e => { const t = e.target.closest('[data-onchange]'); if (t && ACTIONS[t.dataset.onchange]) ACTIONS[t.dataset.onchange]({ v: t.value }, t, e); });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || !ACTIONS[b.dataset.act]) return;
