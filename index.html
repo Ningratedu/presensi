@@ -274,6 +274,13 @@ details.dt summary{cursor:pointer}
 .hb .track{height:8px;border-radius:6px;background:var(--panel2);overflow:hidden}
 .hb .fill{height:100%;border-radius:4px;background:var(--s1)}
 .hb small{color:var(--muted)}
+/* tabel agenda Event Khusus: lebar kolom tetap & teks lebih kecil */
+.tl-tbl{min-width:1280px;table-layout:fixed;font-size:13px}
+.tl-tbl th{font-size:12px;white-space:nowrap}.tl-tbl th,.tl-tbl td{padding:10px 12px;vertical-align:top}
+.tl-tbl th:nth-child(1){width:52px}.tl-tbl th:nth-child(2){width:150px}.tl-tbl th:nth-child(3){width:110px}
+.tl-tbl th:nth-child(5){width:160px}.tl-tbl th:nth-child(6){width:190px}.tl-tbl th:nth-child(7){width:100px}.tl-tbl th:nth-child(8){width:200px}
+.tl-tbl td{overflow-wrap:anywhere}.tl-tbl .nm b{font-size:13px;line-height:1.45}.tl-tbl .nm span,.tl-tbl .dt2{font-size:12px}
+.tl-tbl .btn.sm{font-size:12px;padding:5px 9px}.tl-tbl .acts{display:flex;flex-wrap:wrap;gap:6px}
 .tbl th .ts{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font:inherit;color:inherit;white-space:nowrap;border-radius:6px}
 .tbl th .ts:hover{color:var(--text)}.tbl th .ts:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .tbl th .ts i{font-style:normal;font-size:10px;opacity:.45;line-height:1}.tbl th[aria-sort] .ts{color:var(--text)}.tbl th[aria-sort] .ts i{opacity:1;color:var(--primary)}
@@ -3271,7 +3278,7 @@ function renderTimeline() {
 function drawTlTable() {
   const list = tlFiltered();
   if (!list.length) return $('#tlTable').innerHTML = '<div class="empty">Tidak ada agenda yang cocok.</div>';
-  $('#tlTable').innerHTML = `<div class="tblwrap"><table class="tbl" style="min-width:1080px"><thead><tr><th class="no">No</th><th>Tenggat</th><th>Aspek</th><th>Agenda</th><th>PIC</th><th>Status</th><th>Evidence</th><th></th></tr></thead><tbody>${list.map((it, i) => `<tr>
+  $('#tlTable').innerHTML = `<div class="tblwrap"><table class="tbl tl-tbl"><thead><tr><th class="no">No</th><th>Tenggat</th><th>Aspek</th><th>Agenda</th><th>PIC</th><th>Status</th><th>Evidence</th><th></th></tr></thead><tbody>${list.map((it, i) => `<tr>
     <td class="no">${i + 1}</td>
     <td style="white-space:nowrap"><span class="dt1">${fmtDate(it.tenggat)}</span>${it.diundur ? `<span class="dt2">Diundur dari ${fmtDate(it.tenggatAwal)}</span>` : ''}</td>
     <td>${esc(it.aspek)}</td>
