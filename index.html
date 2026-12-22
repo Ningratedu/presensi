@@ -101,6 +101,7 @@ textarea.input{resize:vertical;min-height:70px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(141,154,194,.14);color:var(--muted);white-space:nowrap}
 .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .pill.open{background:rgba(34,197,94,.14);color:var(--ok)}
+.pill.today{background:#f97316;color:#fff;font-weight:700}
 .pill.upcoming{background:rgba(51,140,237,.15);color:var(--info)}
 .pill.closed{background:rgba(239,68,68,.14);color:var(--bad)}
 .pill.warn{background:rgba(245,158,11,.16);color:var(--warn)}
@@ -2850,7 +2851,7 @@ const statePill = s => `<span class="pill ${s}">${STATE_LABEL[s] || s}</span>`;
 // event yang harinya hari ini tapi belum masuk jam mulai (WIB) = "Hari ini", bukan "Berlangsung"
 const evPill = ev => {
   const now = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour12: false }).slice(0, 5);
-  return ev.state === 'open' && ev.jamMulai && now < ev.jamMulai ? `<span class="pill upcoming">${STATE_LABEL.today}</span>` : statePill(ev.state);
+  return ev.state === 'open' && ev.jamMulai && now < ev.jamMulai ? `<span class="pill today">${STATE_LABEL.today}</span>` : statePill(ev.state);
 };
 
 function toast(msg, type = '') {
