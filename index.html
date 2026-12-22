@@ -4285,7 +4285,7 @@ function AttPanel(host, f0, { filters = true } = {}) {
 }
 
 S.pTab = 'att';
-S.fg = { preset: '30', from: '', to: '', ev: '', q: '', f: '', co: '', all: false };
+S.fg = { preset: 'bln', from: '', to: '', ev: '', q: '', f: '', co: '', all: false };
 async function loadPresensi() {
   $('#view').innerHTML = `<div class="skel" style="height:420px"></div>`;
   try { if (!S.events) S.events = (await adm('events')).events; } catch (e) { return errView(e); }
@@ -4318,7 +4318,7 @@ function drawFineTab() {
   if (S.fg.ev && !(S.events || []).some(e => e.id === S.fg.ev)) S.fg.ev = '';
   const sel = S.fg.ev && !evs.some(e => e.id === S.fg.ev) ? [(S.events || []).find(e => e.id === S.fg.ev)] : [];
   host.innerHTML = `<div class="card"><div class="toolbar">
-    <div class="tabs">${[...PERIOD_PRESETS.slice(0, 5), ['thn', 'Tahun ini'], ['all', 'Semua'], ['custom', 'Kustom']].map(([v, l]) => `<button data-act="fgPreset" data-v="${v}" class="${S.fg.preset === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${periodSelect('fgPreset', S.fg.preset, [...PERIOD_PRESETS.slice(0, 5), ['thn', 'Tahun ini'], ['all', 'Semua waktu'], ['custom', 'Kustom (pilih tanggal)']])}
     ${cust ? `<input class="input" type="date" id="fgFrom" value="${w.from}" max="${jktToday()}" style="width:150px" aria-label="Dari tanggal"><span class="muted">s/d</span><input class="input" type="date" id="fgTo" value="${w.to}" max="${jktToday()}" style="width:150px" aria-label="Sampai tanggal"><button class="btn sm primary" data-act="fgApply">Terapkan</button>` : ''}
     <select class="select" id="fgEv" style="max-width:300px"><option value="">Semua event (${fmtN(evs.length)})</option>${[...sel, ...evs].map(e => `<option value="${esc(e.id)}" ${e.id === S.fg.ev ? 'selected' : ''}>${esc(e.nama)} (${hariPendek(e.tanggalMulai)}, ${fmtDateShort(e.tanggalMulai)})</option>`).join('')}</select>
     <button class="btn icon" data-act="fgReload" title="Muat ulang" aria-label="Muat ulang">${ic('refresh', 16)}</button></div>
@@ -5061,7 +5061,8 @@ function rcard({ icon, color, label, k, value, detail, tr, viz, cls = '', valCol
   return `<div class="kpi rp${cls ? ' ' + cls : ''}" data-act="kpi" data-k="${k}" role="button" tabindex="0" aria-label="Rincian ${esc(label)}"><div class="kpi-top"><div><div class="lab">${label}</div><div class="val"${valColor ? ` style="color:${valColor}"` : ''}>${value}</div></div><div class="bub" style="background:color-mix(in srgb,${color} 16%,transparent);color:${color}">${ic(icon, 20)}</div></div><div class="sub"><span class="d">${detail}</span><div class="tr">${tr || ''}</div></div>${viz}</div>`;
 }
 /* ---------- Filter periode (dipakai Overview & Rekap Denda) ---------- */
-const PERIOD_PRESETS = [['7', '7 hari'], ['30', '30 hari'], ['bln', 'Bulan ini'], ['bln-1', 'Bulan lalu'], ['90', '90 hari'], ['custom', 'Kustom']];
+const PERIOD_PRESETS = [['bln', 'Bulan ini'], ['bln-1', 'Bulan lalu'], ['7', '7 hari terakhir'], ['30', '30 hari terakhir'], ['90', '90 hari terakhir'], ['custom', 'Kustom (pilih tanggal)']];
+const periodSelect = (act, cur, list, id = '') => `<select class="select" ${id ? `id="${id}"` : ''} data-onchange="${act}" style="width:auto;min-width:190px" aria-label="Periode">${list.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 const PERIOD_NAME = { 7: '7 hari terakhir', 30: '30 hari terakhir', bln: 'bulan ini', 'bln-1': 'bulan lalu', 90: '90 hari terakhir', thn: 'tahun ini', all: 'semua waktu' };
 function periodWin(st, today) {
   const t = today, y = +t.slice(0, 4), m = +t.slice(5, 7);
@@ -5087,7 +5088,7 @@ function rpReadCustom(fromId, toId) {
 }
 
 /* ---------- Periode untuk kartu ringkasan Overview ---------- */
-S.rp = { preset: '30', from: '', to: '', w: null };
+S.rp = { preset: 'bln', from: '', to: '', w: null };
 const rpSum = (a, f) => a.reduce((x, e) => x + (+f(e) || 0), 0);
 function rpAgg(evs, ambang) {
   const sel = evs.filter(e => e.selesai), bt = sel.filter(e => e.target > 0);
@@ -5119,13 +5120,13 @@ function effReport(d) {
   const w = periodWin(S.rp, d.today), key = w.from + '|' + w.to; S.rp.w = w;
   if (w.from === B.from && w.to === B.to) return B;
   if (S.rpAlt && S.rpAlt[key]) return S.rpAlt[key];
-  if (w.from >= B.from && w.to <= B.to) return rpLocal(B, w.from, w.to);
+  if (w.from >= B.from && w.to <= B.to) { const L = rpLocal(B, w.from, w.to); return L._prevOk || (S.rpUnsup && S.rpUnsup[key]) ? L : null; }   // pembanding belum lengkap -> minta ke server
   return null;
 }
 function rpBar(d, R) {
   const w = periodWin(S.rp, d.today), cust = S.rp.preset === 'custom';
   return `<div class="sec-h"><b>Ringkasan ${esc(periodLabel(S.rp, w))}</b>
-    <div class="rp-filter"><div class="tabs">${PERIOD_PRESETS.map(([v, l]) => `<button data-act="rpPreset" data-v="${v}" class="${S.rp.preset === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="rp-filter">${periodSelect('rpPreset', S.rp.preset, PERIOD_PRESETS)}
     ${cust ? `<input class="input" type="date" id="rpFrom" value="${w.from}" max="${d.today}" aria-label="Dari tanggal"><span class="muted">s/d</span><input class="input" type="date" id="rpTo" value="${w.to}" max="${d.today}" aria-label="Sampai tanggal"><button class="btn sm primary" data-act="rpApply">Terapkan</button>` : ''}</div></div>
   <div class="hint" style="margin:0 2px 2px">${fmtDate(w.from)} s/d ${fmtDate(w.to)} · dibanding periode sebelumnya${R && R._local && !R._prevOk ? ' (pembanding belum tersedia untuk rentang ini)' : ''} · klik kartu untuk rincian</div>`;
 }
@@ -5566,6 +5567,7 @@ const ACTIONS = {
     try { await adm('deleteAttendance', { key: d.key }); toast('Presensi dihapus', 'ok'); if (S.view === 'detail') go('detail', S.evId); else S.att && S.att.load(); } catch (e) { toast(e.message, 'bad'); }
   }
 };
+document.addEventListener('change', e => { const t = e.target.closest('[data-onchange]'); if (t && ACTIONS[t.dataset.onchange]) ACTIONS[t.dataset.onchange]({ v: t.value }, t, e); });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || !ACTIONS[b.dataset.act]) return;
   ACTIONS[b.dataset.act](b.dataset, b, e);
