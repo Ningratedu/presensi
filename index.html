@@ -283,8 +283,9 @@ details.dt summary{cursor:pointer}
 .prog-c .pf{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}
 .tl-tbl{min-width:1440px;table-layout:fixed;font-size:13px}
 .tl-tbl th{font-size:12px;white-space:nowrap}.tl-tbl th,.tl-tbl td{padding:10px 12px;vertical-align:top}
-.tl-tbl th:nth-child(1){width:52px}.tl-tbl th:nth-child(2){width:150px}.tl-tbl th:nth-child(3){width:110px}
-.tl-tbl th:nth-child(5),.tl-tbl th:nth-child(6){width:150px}.tl-tbl th:nth-child(7){width:190px}.tl-tbl th:nth-child(8){width:100px}.tl-tbl th:nth-child(9){width:200px}
+.tl-tbl th.no{width:52px}.tl-tbl th.c-tgl{width:150px}.tl-tbl th.c-asp{width:110px}.tl-tbl th.c-prog{width:170px}
+.tl-tbl th.c-org{width:150px}.tl-tbl th.c-st{width:190px}.tl-tbl th.c-ev{width:100px}.tl-tbl th.c-act{width:200px}
+.tl-tbl.has-prog{min-width:1610px}
 .tl-tbl td{overflow-wrap:anywhere}.tl-tbl .nm b{font-size:13px;line-height:1.45}.tl-tbl .nm span,.tl-tbl .dt2{font-size:12px}
 .tl-tbl .btn.sm{font-size:12px;padding:5px 9px}.tl-tbl .acts{display:flex;flex-wrap:wrap;gap:6px}
 .tbl th .ts{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font:inherit;color:inherit;white-space:nowrap;border-radius:6px}
@@ -3313,11 +3314,13 @@ function renderTimeline() {
 function drawTlTable() {
   const list = tlFiltered();
   if (!list.length) return $('#tlTable').innerHTML = '<div class="empty">Tidak ada agenda yang cocok.</div>';
-  $('#tlTable').innerHTML = `<div class="tblwrap"><table class="tbl tl-tbl"><thead><tr><th class="no">No</th><th>Tenggat</th><th>Aspek</th><th>Agenda</th><th>PIC</th><th>Fasilitator</th><th>Status</th><th>Evidence</th><th></th></tr></thead><tbody>${list.map((it, i) => `<tr>
+  const showProg = S.tlProg === 'all';
+  $('#tlTable').innerHTML = `<div class="tblwrap"><table class="tbl tl-tbl${showProg ? ' has-prog' : ''}"><thead><tr><th class="no">No</th><th class="c-tgl">Tenggat</th><th class="c-asp">Aspek</th>${showProg ? '<th class="c-prog">Program</th>' : ''}<th>Agenda</th><th class="c-org">PIC</th><th class="c-org">Fasilitator</th><th class="c-st">Status</th><th class="c-ev">Evidence</th><th class="c-act"></th></tr></thead><tbody>${list.map((it, i) => `<tr>
     <td class="no">${i + 1}</td>
     <td style="white-space:nowrap"><span class="dt1">${fmtDate(it.tenggat)}</span>${it.diundur ? `<span class="dt2">Diundur dari ${fmtDate(it.tenggatAwal)}</span>` : ''}</td>
     <td>${esc(it.aspek)}</td>
-    <td class="nm"><b style="white-space:pre-line;font-weight:600">${esc(it.agenda)}</b>${S.tlProg === 'all' && it.programNama ? `<span>${ic('target', 13)} ${esc(it.programNama)}</span>` : ''}${it.catatan ? `<span style="white-space:pre-line">${esc(it.catatan)}</span>` : ''}${it.eventNama ? `<span>${ic('users', 13)} ${fmtN(it.hadir || 0)} hadir · ${esc(it.eventNama)}</span>` : ''}</td>
+    ${showProg ? `<td>${it.programNama ? esc(it.programNama) : '<span class="muted">—</span>'}</td>` : ''}
+    <td class="nm"><b style="white-space:pre-line;font-weight:600">${esc(it.agenda)}</b>${it.catatan ? `<span style="white-space:pre-line">${esc(it.catatan)}</span>` : ''}${it.eventNama ? `<span>${ic('users', 13)} ${fmtN(it.hadir || 0)} hadir · ${esc(it.eventNama)}</span>` : ''}</td>
     <td>${it.pic ? esc(it.pic) : '<span class="muted">—</span>'}</td>
     <td>${it.fasilitator ? esc(it.fasilitator) : '<span class="muted">—</span>'}</td>
     <td>${tlStatusPill(it)}<div style="margin-top:5px">${tlTimingNote(it)}</div>${it.tanggalSelesai ? `<span class="dt2">Selesai ${fmtDate(it.tanggalSelesai)}</span>` : ''}</td>
