@@ -3330,7 +3330,7 @@ function drawTlTable() {
   const showProg = S.tlProg === 'all';
   $('#tlTable').innerHTML = `<div class="tblwrap"><table class="tbl tl-tbl${showProg ? ' has-prog' : ''}"><thead><tr><th class="no">No</th><th class="c-tgl">Tenggat</th><th class="c-asp">Aspek</th>${showProg ? '<th class="c-prog">Program</th>' : ''}<th>Agenda</th><th class="c-org">PIC</th><th class="c-org">Fasilitator</th><th class="c-st">Status</th><th class="c-ev">Evidence</th><th class="c-act"></th></tr></thead><tbody>${list.map((it, i) => `<tr>
     <td class="no">${i + 1}</td>
-    <td style="white-space:nowrap"><span class="dt1">${fmtDate(it.tenggat)}</span>${it.diundur ? `<span class="dt2">Diundur dari ${fmtDate(it.tenggatAwal)}</span>` : ''}</td>
+    <td><span class="dt1" style="white-space:nowrap">${fmtDate(it.tenggat)}</span>${it.diundur ? `<span class="dt2" style="display:block">Diundur dari<br><span style="white-space:nowrap">${fmtDate(it.tenggatAwal)}</span></span>` : ''}</td>
     <td>${esc(it.aspek)}</td>
     ${showProg ? `<td>${it.programNama ? esc(it.programNama) : '<span class="muted">—</span>'}</td>` : ''}
     <td class="nm"><b style="white-space:pre-line;font-weight:600">${esc(it.agenda)}</b>${it.catatan ? `<span style="white-space:pre-line">${esc(it.catatan)}</span>` : ''}${it.eventNama ? `<span>${ic('users', 13)} ${fmtN(it.hadir || 0)} hadir · ${esc(it.eventNama)}</span>` : ''}</td>
@@ -3782,6 +3782,25 @@ async function pzCanvas(o, scale = 2) {
   const g = cv.getContext('2d'); g.fillStyle = '#eef4fc'; g.fillRect(0, 0, cv.width, cv.height); g.scale(scale, scale); g.drawImage(img, 0, 0, PZ_W, h);
   return cv;
 }
+async function pzPresent(o) {
+  const el = document.createElement('div'); el.id = 'present'; el.style.overflow = 'auto';
+  el.innerHTML = `<span style="color:#fff">Menyiapkan poster…</span><button class="btn sm" aria-label="Tutup" style="position:fixed;top:12px;right:12px">${ic('x', 15)}Tutup (Esc)</button>`;
+  document.body.appendChild(el);
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; el.remove(); document.removeEventListener('keydown', onKey, true); document.removeEventListener('fullscreenchange', onFs); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };   // popup poster tetap terbuka
+  const onFs = () => { if (!document.fullscreenElement) close(); };
+  document.addEventListener('keydown', onKey, true); el.querySelector('button').onclick = close;
+  // layar penuh harus diminta langsung saat klik, sebelum gambar dirender
+  if (el.requestFullscreen) el.requestFullscreen().then(() => { if (closed) document.exitFullscreen().catch(() => {}); else document.addEventListener('fullscreenchange', onFs); }).catch(() => {});
+  try {
+    const img = new Image(); img.alt = 'Poster timeline'; img.src = (await pzCanvas(o)).toDataURL('image/png');
+    let zoom = false;
+    const fit = () => { img.style.cssText = zoom ? 'width:100%;height:auto;max-width:none;max-height:none;margin:0 auto auto;cursor:zoom-out' : 'width:100%;height:100%;object-fit:contain;cursor:zoom-in'; el.scrollTop = 0; };
+    img.onclick = e => { e.stopPropagation(); zoom = !zoom; fit(); };
+    fit(); el.querySelector('span').replaceWith(img);
+  } catch (e) { close(); throw e; }
+}
 function tlPosterModal() {
   const r = S.tl; if (!r || !r.items.length) return toast('Belum ada agenda untuk dibuat poster', 'bad');
   S.pz = S.pz || {}; const o = S.pz[r.program.id] = S.pz[r.program.id] || pzDefaults(r);
@@ -3794,7 +3813,7 @@ function tlPosterModal() {
       ${chk('pzCan', 'Sembunyikan agenda dibatalkan', o.hideCancel)}${chk('pzLate', 'Tampilkan status “Terlambat” otomatis', o.late)}${chk('pzNote', 'Sertakan catatan agenda', o.note)}
       ${fld('pzFoot', 'Catatan kaki', o.foot)}${fld('pzBan', 'Banner bawah (kosongkan untuk menyembunyikan)', o.banner, 'textarea')}
     </div><div class="pz-prev" id="pzPrev"></div></div></div>
-    <div class="modal-f"><button class="btn" data-act="closeModal">Tutup</button><button class="btn" id="pzPrint">${ic('printer', 16)}Cetak / PDF</button><button class="btn primary" id="pzPng">${ic('download', 16)}Unduh PNG</button></div></div>`);
+    <div class="modal-f"><button class="btn" data-act="closeModal">Tutup</button><button class="btn" id="pzPrint">${ic('printer', 16)}Cetak / PDF</button><button class="btn" id="pzShow">${ic('open', 16)}Tampilkan Poster</button><button class="btn primary" id="pzPng">${ic('download', 16)}Unduh PNG</button></div></div>`);
   const read = () => { o.kick = $('#pzKick').value; o.title = $('#pzTitle').value; o.sub = $('#pzSub').value; o.range = $('#pzRange').value; o.f = $('#pzF').value; o.hideCancel = $('#pzCan').checked; o.late = $('#pzLate').checked; o.note = $('#pzNote').checked; o.foot = $('#pzFoot').value; o.banner = $('#pzBan').value; };
   const draw = () => {
     read(); const host = $('#pzPrev'); if (!host) return;
@@ -3809,6 +3828,7 @@ function tlPosterModal() {
     if (!blob) throw new Error('Gagal membuat gambar poster');
     saveBlob(blob, `poster-timeline-${safeName(r.program.nama) || 'program'}-${fmtDmy(jktToday())}.png`); toast('Poster diunduh', 'ok');
   });
+  $('#pzShow').onclick = e => busy(e.currentTarget, () => pzPresent(o));
   $('#pzPrint').onclick = e => busy(e.currentTarget, async () => {
     const cv = await pzCanvas(o); $('#printArea').innerHTML = `<img src="${cv.toDataURL('image/png')}" alt="Poster timeline">`; setTimeout(() => window.print(), 200);
   });
