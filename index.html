@@ -3188,12 +3188,30 @@ function renderAdminShell() {
   S.timer = setInterval(() => { if (!document.hidden && S.view === 'overview' && !$('.overlay')) loadOverview(true); }, CONFIG.AUTO_REFRESH_MS);
 }
 
+/* Data halaman yang sama dimuat ulang diam-diam: tampilan lama tetap ada sampai data baru siap */
+function updChip(on) {
+  let c = $('#updChip');
+  if (!on) return c && c.remove();
+  if (c) return;
+  c = document.createElement('div'); c.id = 'updChip'; c.setAttribute('role', 'status');
+  c.innerHTML = '<span class="spin" style="border-color:var(--line2);border-top-color:var(--primary)"></span> Memperbarui…';
+  c.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:150;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2);box-shadow:var(--shadow);font-size:13px;font-weight:600;pointer-events:none';
+  document.body.appendChild(c);
+}
+function beginLoad(key, skel) {
+  const v = $('#view'); if (v.dataset.key === key) { updChip(true); return true; }
+  updChip(false);
+  v.dataset.key = ''; v.innerHTML = skel; return false;
+}
+const endLoad = key => { $('#view').dataset.key = key; };
 function go(v, arg) {
+  const same = v === S.view && (v !== 'detail' || arg === S.evId);
+  if (!same) $('#view').dataset.key = '';
   S.view = v; S.redraw = []; $('#side').classList.remove('open'); $('#view').classList.toggle('ov', v === 'overview');
   $$('.nav[data-v]').forEach(b => b.classList.toggle('active', b.dataset.v === (v === 'detail' ? 'events' : v)));
   $('#topTitle').textContent = { overview: 'Overview', events: 'Event', presensi: 'Data Presensi', detail: 'Rekap Event', timeline: 'Event Khusus' }[v];
   $('#liveChip').classList.toggle('hide', v !== 'overview');
-  window.scrollTo(0, 0);
+  if (!same) window.scrollTo(0, 0);
   if (v === 'overview') loadOverview();
   else if (v === 'events') loadEvents();
   else if (v === 'presensi') loadPresensi();
@@ -3210,9 +3228,13 @@ const TL_ASPEK = ['Struktur', 'Strategi', 'Sistem', 'Pelaporan', 'Kebijakan', 'R
 const TL_OPEN = ['berjalan', 'segera', 'hari_ini', 'terlambat'];
 
 async function loadTimeline() {
-  $('#view').innerHTML = `<div class="kpis k5">${'<div class="skel" style="height:118px"></div>'.repeat(5)}</div><div class="skel" style="height:300px"></div>`;
-  try { S.tl = await adm('timeline', { programId: S.tlProg || 'all' }); S.tlProg = S.tl.program.id; } catch (e) { return errView(e); }
-  renderTimeline();
+  const soft = beginLoad('timeline:' + (S.tlProg || 'all'), `<div class="kpis k5">${'<div class="skel" style="height:118px"></div>'.repeat(5)}</div><div class="skel" style="height:300px"></div>`);
+  try { S.tl = await adm('timeline', { programId: S.tlProg || 'all' }); S.tlProg = S.tl.program.id; } catch (e) { return updChip(false), soft ? toast(e.message, 'bad') : errView(e); }
+  updChip(false);
+  if (S.view !== 'timeline') return;
+  const x = soft ? $('#tlTable .tblwrap')?.scrollLeft : 0;
+  renderTimeline(); endLoad('timeline:' + S.tlProg);
+  if (x) { const t = $('#tlTable .tblwrap'); if (t) t.scrollLeft = x; }
 }
 function tlStatusPill(it) {
   const cls = { 'Selesai': 'open', 'Dalam Proses': 'upcoming', 'Belum Mulai': '', 'Dibatalkan': 'closed' }[it.status] || '';
@@ -3929,10 +3951,11 @@ function hbars(items, { fmt = fmtN, sub } = {}) {
    ADMIN — Overview
    ===================================================================== */
 async function loadOverview(silent) {
-  if (!silent) $('#view').innerHTML = `<div class="kpis">${'<div class="skel" style="height:118px"></div>'.repeat(6)}</div><div class="skel" style="height:300px"></div>`;
+  if (!silent) silent = beginLoad('overview', `<div class="kpis">${'<div class="skel" style="height:118px"></div>'.repeat(6)}</div><div class="skel" style="height:300px"></div>`);
   try { S.dash = await adm('dashboard'); S.today = S.dash.today; S.rpAlt = {}; }
-  catch (e) { if (!silent) errView(e); return; }
-  if (S.view === 'overview') renderOverview();
+  catch (e) { updChip(false); if (!silent) errView(e); return; }
+  updChip(false);
+  if (S.view === 'overview') { renderOverview(); endLoad('overview'); }
 }
 
 function kpi({ icon, color, label, value, sub, sp, k, tl, on }) {
@@ -3993,9 +4016,11 @@ function eventTable(list, { compact } = {}) {
    ADMIN — Event
    ===================================================================== */
 async function loadEvents() {
-  $('#view').innerHTML = `<div class="skel" style="height:360px"></div>`;
-  try { S.events = (await adm('events')).events; } catch (e) { return errView(e); }
-  renderEvents();
+  const soft = beginLoad('events', `<div class="skel" style="height:360px"></div>`);
+  try { S.events = (await adm('events')).events; } catch (e) { return updChip(false), soft ? toast(e.message, 'bad') : errView(e); }
+  updChip(false);
+  if (S.view !== 'events') return;
+  renderEvents(); endLoad('events');
 }
 function renderEvents() {
   $('#view').innerHTML = `
@@ -4285,9 +4310,11 @@ function inviteKpis(fin, r) {
   </div>`;
 }
 async function loadDetail(id) {
-  S.evId = id; $('#view').innerHTML = `<div class="skel" style="height:420px"></div>`;
-  let r, fin; try { [r, fin] = await Promise.all([adm('eventSummary', { id }), adm('eventFines', { id }).catch(() => null)]); } catch (e) { return errView(e); }
-  S.sum = r; const ev = r.event; S.events = S.events || []; if (!S.events.find(x => x.id === id)) S.events.push({ ...ev, count: r.total, unik: r.unik });
+  S.evId = id; const soft = beginLoad('detail:' + id, `<div class="skel" style="height:420px"></div>`);
+  let r, fin; try { [r, fin] = await Promise.all([adm('eventSummary', { id }), adm('eventFines', { id }).catch(() => null)]); } catch (e) { return updChip(false), soft ? toast(e.message, 'bad') : errView(e); }
+  updChip(false);
+  if (S.view !== 'detail' || S.evId !== id) return;
+  endLoad('detail:' + id); S.sum = r; const ev = r.event; S.events = S.events || []; if (!S.events.find(x => x.id === id)) S.events.push({ ...ev, count: r.total, unik: r.unik });
   const hrs = r.byHour; let a = hrs.findIndex(v => v), b = hrs.length - 1 - [...hrs].reverse().findIndex(v => v);
   if (a < 0) { a = 8; b = 17; } a = Math.max(0, Math.min(a, b) - 1); b = Math.min(23, Math.max(a + 5, b + 1));
   const hourPts = hrs.map((v, h) => ({ x: String(h).padStart(2, '0'), t: `Pukul ${String(h).padStart(2, '0')}:00–${String(h).padStart(2, '0')}:59`, v })).slice(a, b + 1);
