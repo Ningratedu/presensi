@@ -281,13 +281,14 @@ details.dt summary{cursor:pointer}
 .prog-c .pn{font-weight:700;font-size:14px;line-height:1.3;overflow-wrap:anywhere}.prog-c .pp{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .prog-c .pbar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.prog-c .pbar i{display:block;height:100%;background:var(--ok);border-radius:99px}
 .prog-c .pf{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}
-.tl-tbl{min-width:1440px;table-layout:fixed;font-size:13px}
+.tl-tbl{min-width:1468px;table-layout:fixed;font-size:13px}
 .tl-tbl th{font-size:12px;white-space:nowrap}.tl-tbl th,.tl-tbl td{padding:10px 12px;vertical-align:top}
 .tl-tbl th.no{width:52px}.tl-tbl th.c-tgl{width:150px}.tl-tbl th.c-asp{width:110px}.tl-tbl th.c-prog{width:170px}
-.tl-tbl th.c-org{width:150px}.tl-tbl th.c-st{width:190px}.tl-tbl th.c-ev{width:100px}.tl-tbl th.c-act{width:200px}
-.tl-tbl.has-prog{min-width:1610px}
+.tl-tbl th.c-org{width:150px}.tl-tbl th.c-st{width:190px}.tl-tbl th.c-ev{width:100px}.tl-tbl th.c-act{width:228px}
+.tl-tbl.has-prog{min-width:1638px}
 .tl-tbl td{overflow-wrap:anywhere}.tl-tbl .nm b{font-size:13px;line-height:1.45}.tl-tbl .nm span,.tl-tbl .dt2{font-size:12px}
-.tl-tbl .btn.sm{font-size:12px;padding:5px 9px}.tl-tbl .acts{display:flex;flex-wrap:wrap;gap:6px}
+.tbl.tl-tbl .dt1{font-size:13px;font-weight:400}
+.tl-tbl .btn.sm{font-size:12px;padding:5px 9px}.tbl.tl-tbl .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.tbl.tl-tbl .acts .btn.sm{width:100%;height:32px;padding:0 4px;gap:5px}
 .tbl th .ts{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font:inherit;color:inherit;white-space:nowrap;border-radius:6px}
 .tbl th .ts:hover{color:var(--text)}.tbl th .ts:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .tbl th .ts i{font-style:normal;font-size:10px;opacity:.45;line-height:1}.tbl th[aria-sort] .ts{color:var(--text)}.tbl th[aria-sort] .ts i{opacity:1;color:var(--primary)}
@@ -3226,6 +3227,17 @@ function tlTimingNote(it) {
   return '';
 }
 const tlPicKeys = pic => { const seen = {}, out = []; String(pic || '').split(/\s*(?:&|,|;|\/|\bdan\b)\s*/i).forEach(x => { x = x.trim(); if (x && !seen[x]) { seen[x] = 1; out.push(x); } }); return out.length ? out : ['(tanpa PIC)']; };
+const tlFasKeys = f => String(f || '').trim() ? tlPicKeys(f) : ['(tanpa Fasilitator)'];
+/* Rekap per fasilitator dihitung di browser dari daftar agenda (agenda batal tidak dihitung) */
+function tlPerFas(items) {
+  const m = new Map();
+  items.filter(it => it.state !== 'batal').forEach(it => tlFasKeys(it.fasilitator).forEach(k => {
+    const g = m.get(k) || { k, total: 0, selesai: 0, terlambat: 0 };
+    g.total++; if (it.state === 'selesai') g.selesai++; if (it.state === 'terlambat') g.terlambat++;
+    m.set(k, g);
+  }));
+  return [...m.values()].sort((a, b) => a.selesai / a.total - b.selesai / b.total || b.terlambat - a.terlambat || b.total - a.total);
+}
 const tlScrollTable = () => { const el = $('#tlTable'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 function tlFiltered() {
   const q = (S.tlQ || '').trim().toLowerCase();
@@ -3236,17 +3248,18 @@ function tlFiltered() {
     if (S.tlF === 'soon' && it.state !== 'hari_ini' && it.state !== 'segera') return false;
     if (S.tlAspek && (it.aspek || 'Lainnya') !== S.tlAspek) return false;
     if (S.tlPic && !tlPicKeys(it.pic).includes(S.tlPic)) return false;
+    if (S.tlFas && !tlFasKeys(it.fasilitator).includes(S.tlFas)) return false;
     return !q || (it.agenda + ' ' + it.pic + ' ' + (it.fasilitator || '') + ' ' + it.aspek + ' ' + it.catatan).toLowerCase().includes(q);
   });
 }
 /* Popup rincian saat kartu angka diklik: isinya mengikuti kartu yang diklik */
 function tlKpiModal(v) {
   const r = S.tl, act = r.items.filter(it => it.state !== 'batal');
-  const T = { all: ['Keterlaksanaan per Aspek & PIC', 'target'], done: ['Agenda Selesai', 'check'], open: ['Agenda Belum Selesai', 'clock'], late: ['Agenda Terlambat', 'alert'], soon: ['Jatuh Tempo ≤ 3 Hari', 'calendar'] }[v] || ['Agenda', 'target'];
+  const T = { all: ['Keterlaksanaan per Aspek, PIC & Fasilitator', 'target'], done: ['Agenda Selesai', 'check'], open: ['Agenda Belum Selesai', 'clock'], late: ['Agenda Terlambat', 'alert'], soon: ['Jatuh Tempo ≤ 3 Hari', 'calendar'] }[v] || ['Agenda', 'target'];
   const pick = { done: it => it.state === 'selesai', open: it => TL_OPEN.includes(it.state), late: it => it.state === 'terlambat', soon: it => it.state === 'hari_ini' || it.state === 'segera' }[v];
   const grp = (title, list) => `<h4 class="sub-h">${title}</h4><div class="tblwrap"><table class="tbl" style="min-width:420px"><thead><tr><th>${title.replace('Per ', '')}</th><th>Total</th><th>Selesai</th><th>Terlambat</th><th>Capaian</th></tr></thead><tbody>${list.map(g => { const pct = g.total ? Math.round(g.selesai / g.total * 100) : 0; return `<tr><td><b>${esc(g.k)}</b></td><td>${fmtN(g.total)}</td><td>${fmtN(g.selesai)}</td><td>${g.terlambat ? `<b style="color:var(--bad)">${fmtN(g.terlambat)}</b>` : '0'}</td><td>${pct}%</td></tr>`; }).join('')}</tbody></table></div>`;
   let body;
-  if (!pick) body = `<p class="muted" style="margin:0 0 6px">${fmtN(r.summary.selesai)} dari ${fmtN(r.summary.total)} agenda selesai (${r.summary.pct}%). Urut dari capaian terendah.</p>${grp('Per Aspek', r.perAspek)}${grp('Per PIC', r.perPic)}`;
+  if (!pick) body = `<p class="muted" style="margin:0 0 6px">${fmtN(r.summary.selesai)} dari ${fmtN(r.summary.total)} agenda selesai (${r.summary.pct}%). Urut dari capaian terendah.</p>${grp('Per Aspek', r.perAspek)}${grp('Per PIC', r.perPic)}${grp('Per Fasilitator', tlPerFas(r.items))}`;
   else {
     const list = act.filter(pick).sort((a, b) => a.tenggat < b.tenggat ? -1 : 1);
     body = list.length ? `<div class="tblwrap"><table class="tbl" style="min-width:760px"><thead><tr><th>Tenggat</th><th>Agenda</th><th>PIC</th><th>Fasilitator</th><th>Status</th><th></th></tr></thead><tbody>${list.map(it => `<tr><td style="white-space:nowrap">${fmtDate(it.tenggat)}</td><td style="white-space:pre-line;min-width:240px">${esc(it.agenda)}${S.tlProg === 'all' && it.programNama ? `<div class="muted" style="font-size:12px">${esc(it.programNama)}</div>` : ''}</td><td>${it.pic ? esc(it.pic) : '<span class="muted">—</span>'}</td><td>${it.fasilitator ? esc(it.fasilitator) : '<span class="muted">—</span>'}</td><td>${tlStatusPill(it)}</td><td><button class="btn sm" data-act="tlDetail" data-id="${esc(it.id)}">${ic('search', 15)}Detail</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Tidak ada agenda pada kategori ini.</div>';
@@ -3268,12 +3281,12 @@ function tlProgSummary(r, cur) {
 function tlRekap(title, list, type) {
   return `<div class="card"><div class="card-h"><b>${title}</b></div>${list.length ? list.map(g => {
     const pct = g.total ? Math.round(g.selesai / g.total * 100) : 0;
-    const on = type === 'aspek' ? S.tlAspek === g.k : S.tlPic === g.k;
-    return `<div class="tl-rk${on ? ' on' : ''}" data-act="tlRk" data-t="${type}" data-v="${esc(g.k)}" role="button" tabindex="0" title="Klik untuk menampilkan agenda ${esc(g.k)} di tabel" aria-pressed="${on}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(g.k)}</b><span class="muted" style="font-size:12px;white-space:nowrap">${fmtN(g.selesai)}/${fmtN(g.total)} · ${pct}%${g.terlambat ? ` · <span style="color:var(--bad)">${fmtN(g.terlambat)} terlambat</span>` : ''}</span></div><div class="minibar" style="height:7px"><i style="width:${pct}%;background:${g.terlambat ? 'var(--warn)' : 'var(--ok)'}"></i></div></div>`;
+    const on = { aspek: S.tlAspek, pic: S.tlPic, fas: S.tlFas }[type] === g.k;
+    return `<div class="tl-rk${on ? ' on' : ''}" data-act="tlRk" data-t="${type}" data-v="${esc(g.k)}" role="button" tabindex="0" title="Klik untuk menampilkan agenda ${esc(g.k)} di tabel" aria-pressed="${on}"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;align-items:baseline"><b style="min-width:0;overflow-wrap:anywhere">${esc(g.k)}</b><span class="muted" style="font-size:12px;white-space:nowrap">${fmtN(g.selesai)}/${fmtN(g.total)} · ${pct}%${g.terlambat ? ` · <span style="color:var(--bad)">${fmtN(g.terlambat)} terlambat</span>` : ''}</span></div><div class="minibar" style="height:7px"><i style="width:${pct}%;background:${g.terlambat ? 'var(--warn)' : 'var(--ok)'}"></i></div></div>`;
   }).join('') : '<div class="empty">Belum ada data.</div>'}</div>`;
 }
 function renderTimeline() {
-  const r = S.tl, sm = r.summary; S.tlF = S.tlF || 'all'; S.tlQ = S.tlQ || ''; S.tlAspek = S.tlAspek || ''; S.tlPic = S.tlPic || '';
+  const r = S.tl, sm = r.summary; S.tlF = S.tlF || 'all'; S.tlQ = S.tlQ || ''; S.tlAspek = S.tlAspek || ''; S.tlPic = S.tlPic || ''; S.tlFas = S.tlFas || '';
   const pg = r.program, per = pg.mulai || pg.selesai ? `${pg.mulai ? fmtDate(pg.mulai) : '…'} s/d ${pg.selesai ? fmtDate(pg.selesai) : '…'}` : '';
   const isAll = pg.id === 'all';
   const allT = r.programs.reduce((a, p) => ({ t: a.t + p.total, s: a.s + p.selesaiN }), { t: 0, s: 0 }), allPct = allT.t ? Math.round(allT.s / allT.t * 100) : 0;
@@ -3283,7 +3296,7 @@ function renderTimeline() {
     <p>${[pg.deskripsi ? esc(pg.deskripsi) : '', per, pg.status === 'Arsip' ? '<b>Diarsipkan</b>' : ''].filter(Boolean).join(' · ') || 'Pantau tenggat, PIC, dan status. Status <b>Terlambat</b> dihitung otomatis dari tenggat.'}</p></div>
     <div class="head-actions">${r.items.length ? `${isAll ? '' : `<button class="btn" data-act="tlPoster">${ic('printer', 16)}Poster</button>`}<button class="btn" data-act="tlExport">${ic('download', 16)}Export Excel</button>` : ''}<button class="btn primary" data-act="tlNew">${ic('plus', 16)}Tambah Agenda</button></div></div>`;
   const progSum = tlProgSummary(r, pg.id);
-  const wireProg = () => { $('#tlProg').onchange = e => { S.tlProg = e.target.value; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; S.tlPic = ''; loadTimeline(); }; };
+  const wireProg = () => { $('#tlProg').onchange = e => { S.tlProg = e.target.value; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; S.tlPic = ''; S.tlFas = ''; loadTimeline(); }; };
   if (!r.items.length) {
     $('#view').innerHTML = head + progSum + `<div class="card"><div class="empty"><p>Program ini belum punya agenda.</p><p style="margin:14px 0 0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">${r.totalAll === 0 ? `<button class="btn primary" data-act="tlSeed">${ic('upload', 16)}Muat 19 agenda dari PDF Transisi</button>` : ''}<button class="btn ${r.totalAll === 0 ? '' : 'primary'}" data-act="tlNew">${ic('plus', 16)}Tambah Agenda</button></p></div></div>`;
     wireProg();
@@ -3291,7 +3304,7 @@ function renderTimeline() {
   }
   const cnt = f => r.items.filter(it => f === 'open' ? TL_OPEN.includes(it.state) : f === 'late' ? it.state === 'terlambat' : f === 'done' ? it.state === 'selesai' : f === 'soon' ? (it.state === 'hari_ini' || it.state === 'segera') : true).length;
   const aspeks = [...new Set(r.items.map(i => i.aspek || 'Lainnya'))].sort();
-  const noFlt = !S.tlAspek && !S.tlPic && !(S.tlQ || '').trim();
+  const noFlt = !S.tlAspek && !S.tlPic && !S.tlFas && !(S.tlQ || '').trim();
   $('#view').innerHTML = head + progSum + `
   <div class="kpis k5">
     ${kpi({ icon: 'target', color: 'var(--s3)', tl: 'all', on: S.tlF === 'all' && noFlt, label: 'Keterlaksanaan', value: sm.pct + '%', sub: `<span>${fmtN(sm.selesai)} dari ${fmtN(sm.total)} agenda selesai</span>` })}
@@ -3300,11 +3313,11 @@ function renderTimeline() {
     ${kpi({ icon: 'alert', color: 'var(--bad)', tl: 'late', on: S.tlF === 'late', label: 'Terlambat', value: fmtN(sm.terlambat), sub: sm.terlambat ? '<span>Lewat tenggat, belum selesai</span>' : '<span>Tidak ada yang terlambat</span>' })}
     ${kpi({ icon: 'calendar', color: 'var(--warn)', tl: 'soon', on: S.tlF === 'soon', label: 'Jatuh Tempo ≤ 3 Hari', value: fmtN(sm.hariIni + sm.segera), sub: `<span>${fmtN(sm.hariIni)} hari ini · ${fmtN(sm.segera)} dalam 1–3 hari</span>` })}
   </div>
-  <div class="grid2 even">${tlRekap('Per Aspek', r.perAspek, 'aspek')}${tlRekap('Per PIC', r.perPic, 'pic')}</div>
+  <div class="grid3">${tlRekap('Per Aspek', r.perAspek, 'aspek')}${tlRekap('Per PIC', r.perPic, 'pic')}${tlRekap('Per Fasilitator', tlPerFas(r.items), 'fas')}</div>
   <div class="card">
     <div class="toolbar"><input class="input grow" id="tlQ" placeholder="Cari agenda / PIC…" value="${esc(S.tlQ)}">
       <select class="select" id="tlAspek" style="max-width:190px"><option value="">Semua aspek</option>${aspeks.map(a => `<option ${a === S.tlAspek ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
-      <div class="tabs">${[['all', 'Semua'], ['open', 'Belum selesai'], ['soon', '≤ 3 hari'], ['late', 'Terlambat'], ['done', 'Selesai']].map(([v, l]) => `<button data-act="tlFilter" data-v="${v}" class="${S.tlF === v ? 'on' : ''}">${l} (${cnt(v)})</button>`).join('')}</div>${S.tlPic ? `<button class="btn sm" data-act="tlClrPic" title="Hapus filter PIC">PIC: ${esc(S.tlPic)} ${ic('x', 13)}</button>` : ''}</div>
+      <div class="tabs">${[['all', 'Semua'], ['open', 'Belum selesai'], ['soon', '≤ 3 hari'], ['late', 'Terlambat'], ['done', 'Selesai']].map(([v, l]) => `<button data-act="tlFilter" data-v="${v}" class="${S.tlF === v ? 'on' : ''}">${l} (${cnt(v)})</button>`).join('')}</div>${S.tlPic ? `<button class="btn sm" data-act="tlClrPic" title="Hapus filter PIC">PIC: ${esc(S.tlPic)} ${ic('x', 13)}</button>` : ''}${S.tlFas ? `<button class="btn sm" data-act="tlClrFas" title="Hapus filter Fasilitator">Fasilitator: ${esc(S.tlFas)} ${ic('x', 13)}</button>` : ''}</div>
     <div id="tlTable"></div></div>`;
   wireProg();
   $('#tlQ').oninput = e => { S.tlQ = e.target.value; drawTlTable(); };
@@ -3325,7 +3338,7 @@ function drawTlTable() {
     <td>${it.fasilitator ? esc(it.fasilitator) : '<span class="muted">—</span>'}</td>
     <td>${tlStatusPill(it)}<div style="margin-top:5px">${tlTimingNote(it)}</div>${it.tanggalSelesai ? `<span class="dt2">Selesai ${fmtDate(it.tanggalSelesai)}</span>` : ''}</td>
     <td>${(() => { const n = (it.lampiran || []).length, need = it.state === 'selesai' && !n; return `<button class="btn sm" data-act="tlEvid" data-id="${esc(it.id)}" title="${need ? 'Belum ada evidence' : 'Lihat / tambah evidence'}"${need ? ' style="color:var(--warn)"' : ''}>${ic('clip', 15)}${n ? fmtN(n) : 'Tambah'}</button>`; })()}</td>
-    <td><div class="acts"><button class="btn sm" data-act="tlDetail" data-id="${esc(it.id)}" title="Lihat detail agenda">${ic('search', 15)}Detail</button><button class="btn sm" data-act="tlNote" data-id="${esc(it.id)}" title="${esc(it.catatan || 'Belum ada catatan')}">${ic('edit', 15)}Catatan</button>${it.status !== 'Selesai' && it.status !== 'Dibatalkan' ? `<button class="btn sm" data-act="tlDone" data-id="${esc(it.id)}" title="Tandai selesai">${ic('check', 15)}Selesai</button>` : ''}${!(it.eventId && it.eventNama) && it.state !== 'batal' ? `<button class="btn sm icon" data-act="tlMkEvent" data-id="${esc(it.id)}" title="Buat event presensi dari agenda ini" aria-label="Buat event presensi">${ic('calendar', 15)}</button>` : ''}<button class="btn sm icon" data-act="tlEdit" data-id="${esc(it.id)}" title="Edit">${ic('edit', 15)}</button><button class="btn sm icon danger" data-act="tlDel" data-id="${esc(it.id)}" title="Hapus">${ic('trash', 15)}</button></div></td></tr>`).join('')}</tbody></table></div>`;
+    <td><div class="acts"><button class="btn sm" data-act="tlDetail" data-id="${esc(it.id)}" title="Lihat detail agenda">${ic('search', 15)}Detail</button><button class="btn sm" data-act="tlNote" data-id="${esc(it.id)}" title="${esc(it.catatan || 'Belum ada catatan')}">${ic('edit', 15)}Catatan</button>${it.status !== 'Selesai' && it.status !== 'Dibatalkan' ? `<button class="btn sm" data-act="tlDone" data-id="${esc(it.id)}" title="Tandai selesai">${ic('check', 15)}Selesai</button>` : ''}${!(it.eventId && it.eventNama) && it.state !== 'batal' ? `<button class="btn sm" data-act="tlMkEvent" data-id="${esc(it.id)}" title="Buat event presensi dari agenda ini">${ic('calendar', 15)}Buat Event</button>` : ''}<button class="btn sm" data-act="tlEdit" data-id="${esc(it.id)}" title="Edit">${ic('edit', 15)}Edit</button><button class="btn sm danger" data-act="tlDel" data-id="${esc(it.id)}" title="Hapus">${ic('trash', 15)}Hapus</button></div></td></tr>`).join('')}</tbody></table></div>`;
 }
 function tlNoteModal(id) {
   const it = tlItem(id); if (!it) return;
@@ -3611,7 +3624,7 @@ function piModal() {
     const b = $('#pipGo'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
     try {
       const r = await adm('importProgram', { program: { nama, deskripsi: $('#pipDesk').value.trim(), mulai: pm, selesai: ps }, items: st.items }, { timeout: 120000 });
-      S.tlProg = r.id; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = '';
+      S.tlProg = r.id; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; S.tlFas = '';
       closeModal(); toast(`Program dibuat dengan ${fmtN(r.count)} agenda${r.skipped ? `, ${fmtN(r.skipped)} dilewati` : ''}`, 'ok'); loadTimeline();
     } catch (err) { bad(err.message); b.disabled = false; piDraw(); }
   };
@@ -3635,7 +3648,7 @@ function tlProgForm(pg) {
     const b = $('#tlpSave'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
     try {
       const r = await adm('saveProgram', { program: { ...fd, id: pg ? pg.id : '' } });
-      S.tlProg = r.id; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = '';
+      S.tlProg = r.id; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; S.tlFas = '';
       closeModal(); toast(pg ? 'Program diperbarui' : 'Program dibuat', 'ok'); loadTimeline();
     } catch (err) { bad(err.message); b.disabled = false; b.textContent = 'Simpan'; }
   };
@@ -3680,7 +3693,7 @@ function tlExport() {
       rows: r.items.map(it => [it.programNama || r.program.nama, fmtDmy(it.tenggat), it.aspek, it.agenda, it.pic, it.fasilitator || '', it.status, stText(it), fmtDmy(it.tenggatAwal), it.tanggalSelesai ? fmtDmy(it.tanggalSelesai) : '', it.catatan, it.eventNama || '', it.hadir ?? '', (it.lampiran || []).length, (it.lampiran || []).map(x => `${x.name}: ${x.url}`).join('\n')]),
       widths: [30, 13, 16, 60, 26, 26, 14, 28, 14, 15, 36, 32, 12, 12, 70], money: [] },
     { name: 'Ringkasan', head: ['Kelompok', 'Nama', 'Total Agenda', 'Selesai', 'Terlambat', 'Keterlaksanaan (%)'],
-      rows: [['Keseluruhan', r.program.nama, sm.total, sm.selesai, sm.terlambat, sm.pct], ...g('Aspek', r.perAspek), ...g('PIC', r.perPic)],
+      rows: [['Keseluruhan', r.program.nama, sm.total, sm.selesai, sm.terlambat, sm.pct], ...g('Aspek', r.perAspek), ...g('PIC', r.perPic), ...g('Fasilitator', tlPerFas(r.items))],
       widths: [16, 34, 14, 10, 12, 20], money: [] }
   ];
   saveBlob(xlsxBook(sheets), `laporan-event-khusus-${safeName(r.program.nama) || 'program'}-${fmtDmy(jktToday())}.xlsx`);
@@ -5568,12 +5581,14 @@ const ACTIONS = {
   tlEdit: d => { const it = S.tl.items.find(x => x.id === d.id); if (it) tlForm(it); },
   tlFilter: d => { S.tlF = d.v; renderTimeline(); },
   tlKpi: d => tlKpiModal(d.v),
-  tlKpiTable: d => { closeModal(); S.tlF = d.v; S.tlAspek = ''; S.tlPic = ''; S.tlQ = ''; renderTimeline(); tlScrollTable(); },
-  tlProgPick: d => { S.tlProg = d.id; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; S.tlPic = ''; loadTimeline(); },
+  tlKpiTable: d => { closeModal(); S.tlF = d.v; S.tlAspek = ''; S.tlPic = ''; S.tlFas = ''; S.tlQ = ''; renderTimeline(); tlScrollTable(); },
+  tlProgPick: d => { S.tlProg = d.id; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; S.tlPic = ''; S.tlFas = ''; loadTimeline(); },
   tlRk: d => {
-    if (d.t === 'aspek') { S.tlAspek = S.tlAspek === d.v ? '' : d.v; S.tlPic = ''; } else { S.tlPic = S.tlPic === d.v ? '' : d.v; S.tlAspek = ''; }
-    S.tlF = 'all'; renderTimeline(); if (S.tlAspek || S.tlPic) tlScrollTable();
+    const key = { aspek: 'tlAspek', pic: 'tlPic', fas: 'tlFas' }[d.t], v = S[key] === d.v ? '' : d.v;
+    S.tlAspek = ''; S.tlPic = ''; S.tlFas = ''; S[key] = v;
+    S.tlF = 'all'; renderTimeline(); if (v) tlScrollTable();
   },
+  tlClrFas: () => { S.tlFas = ''; renderTimeline(); },
   tlClrPic: () => { S.tlPic = ''; renderTimeline(); },
   tlDetDel: async d => {
     const it = tlItem(d.id); if (!it) return; const x = (it.lampiran || []).find(y => y.id === d.fid);
