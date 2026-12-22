@@ -3934,6 +3934,39 @@ function spark(vals, color) {
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="34" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${d}L${w},${h}L0,${h}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+// grafik mini + info per hari saat kursor / jari ada di atasnya
+function sparkTip(from, vals, color, fmt) {
+  const pts = vals.map((v, i) => [fmtDate(isoAdd(from, i)), fmt(v)]);
+  return `<div class="spk" data-pts="${esc(JSON.stringify(pts))}" style="position:relative">${spark(vals, color)}<i style="position:absolute;top:0;bottom:0;width:1px;background:var(--muted);display:none;pointer-events:none"></i></div>`;
+}
+function sparkHover(e) {
+  const box = e.target.closest ? e.target.closest('.spk') : null;
+  let tip = $('#spkTip');
+  document.querySelectorAll('.spk > i').forEach(l => { if (l.parentNode !== box) l.style.display = 'none'; });
+  if (!box || !box.querySelector('svg')) { if (tip) tip.remove(); return; }
+  const pts = JSON.parse(box.dataset.pts), r = box.getBoundingClientRect();
+  const i = clamp(Math.round((e.clientX - r.left) / r.width * (pts.length - 1)), 0, pts.length - 1);
+  const line = box.querySelector('i'); line.style.display = 'block'; line.style.left = (i / (pts.length - 1) * 100) + '%';
+  if (!tip) {
+    tip = document.createElement('div'); tip.id = 'spkTip';
+    tip.style.cssText = 'position:fixed;z-index:150;pointer-events:none;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;box-shadow:var(--shadow);padding:6px 10px;font-size:12px;text-align:center;white-space:nowrap;transform:translate(-50%,-100%)';
+    document.body.appendChild(tip);
+  }
+  tip.innerHTML = `${esc(pts[i][0])}<br><b>${esc(pts[i][1])}</b>`;
+  tip.style.left = clamp(e.clientX, 70, window.innerWidth - 70) + 'px'; tip.style.top = (r.top - 6) + 'px';
+}
+document.addEventListener('pointermove', sparkHover);
+document.addEventListener('pointerdown', sparkHover);
+document.addEventListener('scroll', () => $('#spkTip')?.remove(), true);
+
+// donat dengan angka persen di tengah; hijau = bagus, oranye = perlu perhatian, merah = jelek
+const DONUT_BAGUS = 90, DONUT_CUKUP = 75;
+function donutPct(pct, label) {
+  const r = 34, c = 2 * Math.PI * r, v = pct == null ? 0 : clamp(pct, 0, 100);
+  return `<svg width="92" height="92" viewBox="0 0 92 92" role="img" aria-label="${label} ${pct == null ? 'belum ada data' : v + '%'}"><circle cx="46" cy="46" r="${r}" fill="none" stroke="var(--panel2)" stroke-width="9"/>
+    ${v ? `<circle cx="46" cy="46" r="${r}" fill="none" stroke="${v >= DONUT_BAGUS ? 'var(--ok)' : v >= DONUT_CUKUP ? '#f97316' : 'var(--bad)'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(c * v / 100).toFixed(1)} ${c}" transform="rotate(-90 46 46)"/>` : ''}
+    <text x="46" y="52" text-anchor="middle" font-size="19" font-weight="700" fill="var(--text)">${pct == null ? '—' : v + '%'}</text></svg>`;
+}
 function ringSvg(pct) {
   const r = 34, c = 2 * Math.PI * r, v = pct == null ? 0 : clamp(pct, 0, 100);
   return `<svg width="92" height="92" viewBox="0 0 92 92" role="img" aria-label="Tingkat kehadiran ${pct == null ? 'belum ada target' : v + '%'}"><circle cx="46" cy="46" r="${r}" fill="none" stroke="var(--panel2)" stroke-width="9"/>
@@ -5297,19 +5330,18 @@ function reportInner(d) {
   const c = R.cur, p = R.prev;
   const evalBad = c.evalN > 0;
   const evCol = evalBad ? 'var(--bad)' : 'var(--ok)';
+  const sAbsen = rpDaily(R, e => e.absenOrang), sEval = rpDaily(R, e => e.selesai && e.target > 0 && e.pct < R.ambang ? 1 : 0);
+  const sHadir = rpDaily(R, e => e.unik), sTepat = rpDaily(R, e => e.dicatat - e.telat);
   const sEvent = rpDaily(R, e => 1), sDenda = rpDaily(R, e => e.dendaTotal);
-  const tepat = c.tepatPct == null ? [] : [{ v: c.tepatPct, c: 'var(--ok)' }, { v: 100 - c.tepatPct, c: 'var(--warn)' }];
-  const absen = c.absenBase ? [{ v: 100 - c.absenPct, c: 'var(--ok)' }, { v: c.absenPct, c: 'var(--bad)' }] : [];
-  const evl = c.evalBase ? [{ v: c.evalN, c: 'var(--bad)' }, { v: c.evalBase - c.evalN, c: 'var(--ok)' }] : [];
   const dnd = [{ v: c.dendaTelat, c: 'var(--warn)' }, { v: c.dendaAbsen, c: 'var(--bad)' }, { v: c.dendaLain || 0, c: 'var(--s4)' }];
   return `${rpBar(d, R)}
   <div class="kpis">
-    ${rcard({ icon: 'calendar', color: 'var(--s2)', label: 'Keterlaksanaan Event', k: 'rEvent', value: c.lakPct == null ? '—' : c.lakPct + '%', detail: c.lakPct === undefined ? 'Code.gs perlu di-deploy ulang' : c.rencana ? `${fmtN(c.jalan)} dari ${fmtN(c.rencana)} event terlaksana` : 'Belum ada event jatuh jadwal', tr: c.lakPct == null ? '' : trend(c.lakPct, p.lakPct, { unit: ' poin' }), viz: `<div class="viz">${spark(sEvent, 'var(--s2)')}</div>` })}
-    <div class="kpi ring" data-act="kpi" data-k="rHadir" role="button" tabindex="0" aria-label="Rincian Tingkat Kehadiran"><div class="lab">Tingkat Kehadiran</div>${ringSvg(c.hadirPct)}<div class="sub" style="justify-content:center">${c.hadirPct == null ? '<span>Belum ada event selesai ber-target</span>' : `<span>${fmtN(c.hadirUnik)} dari ${fmtN(c.target)} target · ${fmtN(c.eventBertarget)} event</span>${trend(c.hadirPct, p.hadirPct, { unit: ' poin' })}`}</div></div>
-    ${rcard({ icon: 'clock', color: 'var(--ok)', label: 'Ketepatan Waktu', k: 'rTepat', value: c.tepatPct == null ? '—' : c.tepatPct + '%', detail: c.tepatPct == null ? 'Jam mulai event belum diisi' : `${fmtN(c.telat)} terlambat${c.telat ? ' · rata-rata ' + c.rataTelat + ' mnt' : ''}`, tr: c.tepatPct == null ? '' : trend(c.tepatPct, p.tepatPct, { unit: ' poin' }), viz: segBar(tepat, [{ c: 'var(--ok)', t: 'Tepat' }, { c: 'var(--warn)', t: 'Telat' }]) })}
-    ${rcard({ icon: 'user', color: 'var(--s7)', label: 'Tidak Hadir', k: 'rAbsen', value: c.absenBase ? fmtN(c.absenOrang) : '—', detail: c.absenBase ? `${c.absenPct}% dari ${fmtN(c.absenBase)} terundang${c.izinOrang ? ' · ' + fmtN(c.izinOrang) + ' izin' : ''}` : 'Butuh Daftar Peserta di event', tr: c.absenBase ? trend(c.absenPct, p.absenPct, { unit: ' poin', inv: true }) : '', viz: segBar(absen, [{ c: 'var(--ok)', t: 'Hadir' }, { c: 'var(--bad)', t: 'Absen' }]) })}
-    ${rcard({ icon: 'layers', color: 'var(--s4)', label: 'Estimasi Denda', k: 'rDenda', value: rpK(c.dendaTotal), detail: `Telat ${rpK(c.dendaTelat)} · Absen ${rpK(c.dendaAbsen)}${c.dendaLain ? ' · Lain ' + rpK(c.dendaLain) : ''}`, tr: trend(c.dendaTotal, p.dendaTotal, { inv: true, fmt: rpK }), viz: `<div class="viz">${sDenda.some(v => v > 0) ? spark(sDenda, 'var(--s4)') : segBar([], [{ c: 'var(--warn)', t: 'Telat' }, { c: 'var(--bad)', t: 'Absen' }])}</div>` })}
-    ${rcard({ icon: evalBad ? 'alert' : 'check', color: evCol, label: 'Perlu Evaluasi', k: 'rEval', value: fmtN(c.evalN), valColor: evCol, cls: evalBad ? 'warn-c' : '', detail: c.evalBase ? `kehadiran &lt; ${R.ambang}% dari ${fmtN(c.evalBase)} event selesai` : 'Belum ada event selesai ber-target', tr: c.tanpaTarget ? `<span>${fmtN(c.tanpaTarget)} event belum ber-target</span>` : '', viz: segBar(evl, [{ c: 'var(--bad)', t: 'Perlu evaluasi' }, { c: 'var(--ok)', t: 'Aman' }]) })}
+    <div class="kpi ring" data-act="kpi" data-k="rEvent" role="button" tabindex="0" aria-label="Rincian Keterlaksanaan Event"><div class="lab">Keterlaksanaan Event</div>${donutPct(c.lakPct, 'Keterlaksanaan event')}<div class="sub" style="justify-content:center">${c.lakPct === undefined ? '<span>Code.gs perlu di-deploy ulang</span>' : c.lakPct == null ? '<span>Belum ada event jatuh jadwal</span>' : `<span>${fmtN(c.jalan)} dari ${fmtN(c.rencana)} event terlaksana</span>${trend(c.lakPct, p.lakPct, { unit: ' poin' })}`}</div><div class="viz" style="align-self:stretch">${sparkTip(R.from, sEvent, 'var(--s2)', v => fmtN(v) + ' event')}</div></div>
+    <div class="kpi ring" data-act="kpi" data-k="rHadir" role="button" tabindex="0" aria-label="Rincian Tingkat Kehadiran"><div class="lab">Tingkat Kehadiran</div>${donutPct(c.hadirPct, 'Tingkat kehadiran')}<div class="sub" style="justify-content:center">${c.hadirPct == null ? '<span>Belum ada event selesai ber-target</span>' : `<span>${fmtN(c.hadirUnik)} dari ${fmtN(c.target)} target · ${fmtN(c.eventBertarget)} event</span>${trend(c.hadirPct, p.hadirPct, { unit: ' poin' })}`}</div><div class="viz" style="align-self:stretch">${sparkTip(R.from, sHadir, 'var(--s2)', v => fmtN(v) + ' hadir')}</div></div>
+    <div class="kpi ring" data-act="kpi" data-k="rTepat" role="button" tabindex="0" aria-label="Rincian Ketepatan Waktu"><div class="lab">Ketepatan Waktu</div>${donutPct(c.tepatPct, 'Ketepatan waktu')}<div class="sub" style="justify-content:center">${c.tepatPct == null ? '<span>Jam mulai event belum diisi</span>' : `<span>${fmtN(c.telat)} terlambat${c.telat ? ' · rata-rata ' + c.rataTelat + ' mnt' : ''}</span>${trend(c.tepatPct, p.tepatPct, { unit: ' poin' })}`}</div><div class="viz" style="align-self:stretch">${sparkTip(R.from, sTepat, 'var(--s2)', v => fmtN(v) + ' tepat waktu')}</div></div>
+    ${rcard({ icon: 'user', color: 'var(--s7)', label: 'Tidak Hadir', k: 'rAbsen', value: c.absenBase ? fmtN(c.absenOrang) : '—', detail: c.absenBase ? `${c.absenPct}% dari ${fmtN(c.absenBase)} terundang${c.izinOrang ? ' · ' + fmtN(c.izinOrang) + ' izin' : ''}` : 'Butuh Daftar Peserta di event', tr: c.absenBase ? trend(c.absenPct, p.absenPct, { unit: ' poin', inv: true }) : '', viz: `<div class="viz">${sparkTip(R.from, sAbsen, 'var(--s7)', v => fmtN(v) + ' tidak hadir')}</div>` })}
+    ${rcard({ icon: 'layers', color: 'var(--s4)', label: 'Estimasi Denda', k: 'rDenda', value: rpK(c.dendaTotal), detail: `Telat ${rpK(c.dendaTelat)} · Absen ${rpK(c.dendaAbsen)}${c.dendaLain ? ' · Lain ' + rpK(c.dendaLain) : ''}`, tr: trend(c.dendaTotal, p.dendaTotal, { inv: true, fmt: rpK }), viz: `<div class="viz">${sDenda.some(v => v > 0) ? sparkTip(R.from, sDenda, 'var(--s4)', rpK) : segBar([], [{ c: 'var(--warn)', t: 'Telat' }, { c: 'var(--bad)', t: 'Absen' }])}</div>` })}
+    ${rcard({ icon: evalBad ? 'alert' : 'check', color: evCol, label: 'Perlu Evaluasi', k: 'rEval', value: fmtN(c.evalN), valColor: evCol, cls: evalBad ? 'warn-c' : '', detail: c.evalBase ? `kehadiran &lt; ${R.ambang}% dari ${fmtN(c.evalBase)} event selesai` : 'Belum ada event selesai ber-target', tr: c.tanpaTarget ? `<span>${fmtN(c.tanpaTarget)} event belum ber-target</span>` : '', viz: `<div class="viz">${sparkTip(R.from, sEval, evCol, v => fmtN(v) + ' perlu evaluasi')}</div>` })}
   </div>`;
 }
 
