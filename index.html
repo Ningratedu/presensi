@@ -275,10 +275,16 @@ details.dt summary{cursor:pointer}
 .hb .fill{height:100%;border-radius:4px;background:var(--s1)}
 .hb small{color:var(--muted)}
 /* tabel agenda Event Khusus: lebar kolom tetap & teks lebih kecil */
-.tl-tbl{min-width:1280px;table-layout:fixed;font-size:13px}
+.prog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;padding:4px 2px 2px}
+.prog-c{border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;background:var(--bg);display:flex;flex-direction:column;gap:6px;min-width:0}
+.prog-c:hover{border-color:var(--primary)}.prog-c.on{border-color:var(--primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--primary) 20%,transparent)}
+.prog-c .pn{font-weight:700;font-size:14px;line-height:1.3;overflow-wrap:anywhere}.prog-c .pp{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.prog-c .pbar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.prog-c .pbar i{display:block;height:100%;background:var(--ok);border-radius:99px}
+.prog-c .pf{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}
+.tl-tbl{min-width:1440px;table-layout:fixed;font-size:13px}
 .tl-tbl th{font-size:12px;white-space:nowrap}.tl-tbl th,.tl-tbl td{padding:10px 12px;vertical-align:top}
 .tl-tbl th:nth-child(1){width:52px}.tl-tbl th:nth-child(2){width:150px}.tl-tbl th:nth-child(3){width:110px}
-.tl-tbl th:nth-child(5){width:160px}.tl-tbl th:nth-child(6){width:190px}.tl-tbl th:nth-child(7){width:100px}.tl-tbl th:nth-child(8){width:200px}
+.tl-tbl th:nth-child(5),.tl-tbl th:nth-child(6){width:150px}.tl-tbl th:nth-child(7){width:190px}.tl-tbl th:nth-child(8){width:100px}.tl-tbl th:nth-child(9){width:200px}
 .tl-tbl td{overflow-wrap:anywhere}.tl-tbl .nm b{font-size:13px;line-height:1.45}.tl-tbl .nm span,.tl-tbl .dt2{font-size:12px}
 .tl-tbl .btn.sm{font-size:12px;padding:5px 9px}.tl-tbl .acts{display:flex;flex-wrap:wrap;gap:6px}
 .tbl th .ts{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font:inherit;color:inherit;white-space:nowrap;border-radius:6px}
@@ -3229,8 +3235,34 @@ function tlFiltered() {
     if (S.tlF === 'soon' && it.state !== 'hari_ini' && it.state !== 'segera') return false;
     if (S.tlAspek && (it.aspek || 'Lainnya') !== S.tlAspek) return false;
     if (S.tlPic && !tlPicKeys(it.pic).includes(S.tlPic)) return false;
-    return !q || (it.agenda + ' ' + it.pic + ' ' + it.aspek + ' ' + it.catatan).toLowerCase().includes(q);
+    return !q || (it.agenda + ' ' + it.pic + ' ' + (it.fasilitator || '') + ' ' + it.aspek + ' ' + it.catatan).toLowerCase().includes(q);
   });
+}
+/* Popup rincian saat kartu angka diklik: isinya mengikuti kartu yang diklik */
+function tlKpiModal(v) {
+  const r = S.tl, act = r.items.filter(it => it.state !== 'batal');
+  const T = { all: ['Keterlaksanaan per Aspek & PIC', 'target'], done: ['Agenda Selesai', 'check'], open: ['Agenda Belum Selesai', 'clock'], late: ['Agenda Terlambat', 'alert'], soon: ['Jatuh Tempo ≤ 3 Hari', 'calendar'] }[v] || ['Agenda', 'target'];
+  const pick = { done: it => it.state === 'selesai', open: it => TL_OPEN.includes(it.state), late: it => it.state === 'terlambat', soon: it => it.state === 'hari_ini' || it.state === 'segera' }[v];
+  const grp = (title, list) => `<h4 class="sub-h">${title}</h4><div class="tblwrap"><table class="tbl" style="min-width:420px"><thead><tr><th>${title.replace('Per ', '')}</th><th>Total</th><th>Selesai</th><th>Terlambat</th><th>Capaian</th></tr></thead><tbody>${list.map(g => { const pct = g.total ? Math.round(g.selesai / g.total * 100) : 0; return `<tr><td><b>${esc(g.k)}</b></td><td>${fmtN(g.total)}</td><td>${fmtN(g.selesai)}</td><td>${g.terlambat ? `<b style="color:var(--bad)">${fmtN(g.terlambat)}</b>` : '0'}</td><td>${pct}%</td></tr>`; }).join('')}</tbody></table></div>`;
+  let body;
+  if (!pick) body = `<p class="muted" style="margin:0 0 6px">${fmtN(r.summary.selesai)} dari ${fmtN(r.summary.total)} agenda selesai (${r.summary.pct}%). Urut dari capaian terendah.</p>${grp('Per Aspek', r.perAspek)}${grp('Per PIC', r.perPic)}`;
+  else {
+    const list = act.filter(pick).sort((a, b) => a.tenggat < b.tenggat ? -1 : 1);
+    body = list.length ? `<div class="tblwrap"><table class="tbl" style="min-width:760px"><thead><tr><th>Tenggat</th><th>Agenda</th><th>PIC</th><th>Fasilitator</th><th>Status</th><th></th></tr></thead><tbody>${list.map(it => `<tr><td style="white-space:nowrap">${fmtDate(it.tenggat)}</td><td style="white-space:pre-line;min-width:240px">${esc(it.agenda)}</td><td>${it.pic ? esc(it.pic) : '<span class="muted">—</span>'}</td><td>${it.fasilitator ? esc(it.fasilitator) : '<span class="muted">—</span>'}</td><td>${tlStatusPill(it)}</td><td><button class="btn sm" data-act="tlDetail" data-id="${esc(it.id)}">${ic('search', 15)}Detail</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Tidak ada agenda pada kategori ini.</div>';
+  }
+  openModal(`<div class="modal" style="max-width:980px"><div class="modal-h"><h3>${ic(T[1], 18)} ${T[0]}</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
+    <div class="modal-b">${body}</div>
+    <div class="modal-f"><button class="btn" data-act="closeModal">Tutup</button>${pick ? `<button class="btn primary" data-act="tlKpiTable" data-v="${v}">Tampilkan di tabel</button>` : ''}</div></div>`);
+}
+/* Ringkasan semua program: klik kartu untuk membuka program */
+function tlProgSummary(r, cur) {
+  const tot = r.programs.reduce((a, p) => ({ t: a.t + p.total, s: a.s + p.selesaiN, l: a.l + p.terlambat }), { t: 0, s: 0, l: 0 });
+  return `<div class="card"><div class="card-h"><b>Semua Program (${fmtN(r.programs.length)})</b><span class="muted" style="font-size:12px">${fmtN(tot.s)} dari ${fmtN(tot.t)} agenda selesai${tot.l ? ` · <b style="color:var(--bad)">${fmtN(tot.l)} terlambat</b>` : ''}</span></div>
+    <div class="prog-grid">${r.programs.map(p => `<div class="prog-c${p.id === cur ? ' on' : ''}" data-act="tlProgPick" data-id="${esc(p.id)}" role="button" tabindex="0" aria-pressed="${p.id === cur}" title="Buka program ini">
+      <div class="pn">${esc(p.nama)}${p.status === 'Arsip' ? ' <span class="pill closed">arsip</span>' : ''}</div>
+      <div class="pp">${p.mulai && p.selesai ? `${fmtDate(p.mulai)} s/d ${fmtDate(p.selesai)}` : (p.deskripsi ? esc(p.deskripsi) : '&nbsp;')}</div>
+      <div class="pbar"><i style="width:${p.pct}%"></i></div>
+      <div class="pf"><span><b>${p.pct}%</b> · ${fmtN(p.selesaiN)}/${fmtN(p.total)} agenda</span>${p.terlambat ? `<span style="color:var(--bad);font-weight:700">${fmtN(p.terlambat)} terlambat</span>` : ''}</div></div>`).join('')}</div></div>`;
 }
 function tlRekap(title, list, type) {
   return `<div class="card"><div class="card-h"><b>${title}</b></div>${list.length ? list.map(g => {
@@ -3247,16 +3279,17 @@ function renderTimeline() {
       <button class="btn sm icon" data-act="tlProgEdit" title="Edit program" aria-label="Edit program">${ic('edit', 15)}</button><button class="btn sm" data-act="tlProgNew">${ic('plus', 15)}Program Baru</button><button class="btn sm" data-act="tlProgImport">${ic('upload', 15)}Import Program</button></div>
     <p>${[pg.deskripsi ? esc(pg.deskripsi) : '', per, pg.status === 'Arsip' ? '<b>Diarsipkan</b>' : ''].filter(Boolean).join(' · ') || 'Pantau tenggat, PIC, dan status. Status <b>Terlambat</b> dihitung otomatis dari tenggat.'}</p></div>
     <div class="head-actions">${r.items.length ? `<button class="btn" data-act="tlPoster">${ic('printer', 16)}Poster</button><button class="btn" data-act="tlExport">${ic('download', 16)}Export Excel</button>` : ''}<button class="btn primary" data-act="tlNew">${ic('plus', 16)}Tambah Agenda</button></div></div>`;
+  const progSum = tlProgSummary(r, pg.id);
   const wireProg = () => { $('#tlProg').onchange = e => { S.tlProg = e.target.value; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; S.tlPic = ''; loadTimeline(); }; };
   if (!r.items.length) {
-    $('#view').innerHTML = head + `<div class="card"><div class="empty"><p>Program ini belum punya agenda.</p><p style="margin:14px 0 0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">${r.totalAll === 0 ? `<button class="btn primary" data-act="tlSeed">${ic('upload', 16)}Muat 19 agenda dari PDF Transisi</button>` : ''}<button class="btn ${r.totalAll === 0 ? '' : 'primary'}" data-act="tlNew">${ic('plus', 16)}Tambah Agenda</button></p></div></div>`;
+    $('#view').innerHTML = head + progSum + `<div class="card"><div class="empty"><p>Program ini belum punya agenda.</p><p style="margin:14px 0 0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">${r.totalAll === 0 ? `<button class="btn primary" data-act="tlSeed">${ic('upload', 16)}Muat 19 agenda dari PDF Transisi</button>` : ''}<button class="btn ${r.totalAll === 0 ? '' : 'primary'}" data-act="tlNew">${ic('plus', 16)}Tambah Agenda</button></p></div></div>`;
     wireProg();
     return;
   }
   const cnt = f => r.items.filter(it => f === 'open' ? TL_OPEN.includes(it.state) : f === 'late' ? it.state === 'terlambat' : f === 'done' ? it.state === 'selesai' : f === 'soon' ? (it.state === 'hari_ini' || it.state === 'segera') : true).length;
   const aspeks = [...new Set(r.items.map(i => i.aspek || 'Lainnya'))].sort();
   const noFlt = !S.tlAspek && !S.tlPic && !(S.tlQ || '').trim();
-  $('#view').innerHTML = head + `
+  $('#view').innerHTML = head + progSum + `
   <div class="kpis k5">
     ${kpi({ icon: 'target', color: 'var(--s3)', tl: 'all', on: S.tlF === 'all' && noFlt, label: 'Keterlaksanaan', value: sm.pct + '%', sub: `<span>${fmtN(sm.selesai)} dari ${fmtN(sm.total)} agenda selesai</span>` })}
     ${kpi({ icon: 'check', color: 'var(--ok)', tl: 'done', on: S.tlF === 'done', label: 'Selesai', value: fmtN(sm.selesai), sub: `<span>${fmtN(r.items.filter(i => i.state === 'selesai' && (i.lampiran || []).length).length)} dari ${fmtN(sm.selesai)} ber-evidence</span>${sm.dicatat ? `<span>${fmtN(sm.tepatWaktu)} tepat waktu</span>` : ''}` })}
@@ -3278,12 +3311,13 @@ function renderTimeline() {
 function drawTlTable() {
   const list = tlFiltered();
   if (!list.length) return $('#tlTable').innerHTML = '<div class="empty">Tidak ada agenda yang cocok.</div>';
-  $('#tlTable').innerHTML = `<div class="tblwrap"><table class="tbl tl-tbl"><thead><tr><th class="no">No</th><th>Tenggat</th><th>Aspek</th><th>Agenda</th><th>PIC</th><th>Status</th><th>Evidence</th><th></th></tr></thead><tbody>${list.map((it, i) => `<tr>
+  $('#tlTable').innerHTML = `<div class="tblwrap"><table class="tbl tl-tbl"><thead><tr><th class="no">No</th><th>Tenggat</th><th>Aspek</th><th>Agenda</th><th>PIC</th><th>Fasilitator</th><th>Status</th><th>Evidence</th><th></th></tr></thead><tbody>${list.map((it, i) => `<tr>
     <td class="no">${i + 1}</td>
     <td style="white-space:nowrap"><span class="dt1">${fmtDate(it.tenggat)}</span>${it.diundur ? `<span class="dt2">Diundur dari ${fmtDate(it.tenggatAwal)}</span>` : ''}</td>
     <td>${esc(it.aspek)}</td>
     <td class="nm"><b style="white-space:pre-line;font-weight:600">${esc(it.agenda)}</b>${it.catatan ? `<span style="white-space:pre-line">${esc(it.catatan)}</span>` : ''}${it.eventNama ? `<span>${ic('users', 13)} ${fmtN(it.hadir || 0)} hadir · ${esc(it.eventNama)}</span>` : ''}</td>
     <td>${it.pic ? esc(it.pic) : '<span class="muted">—</span>'}</td>
+    <td>${it.fasilitator ? esc(it.fasilitator) : '<span class="muted">—</span>'}</td>
     <td>${tlStatusPill(it)}<div style="margin-top:5px">${tlTimingNote(it)}</div>${it.tanggalSelesai ? `<span class="dt2">Selesai ${fmtDate(it.tanggalSelesai)}</span>` : ''}</td>
     <td>${(() => { const n = (it.lampiran || []).length, need = it.state === 'selesai' && !n; return `<button class="btn sm" data-act="tlEvid" data-id="${esc(it.id)}" title="${need ? 'Belum ada evidence' : 'Lihat / tambah evidence'}"${need ? ' style="color:var(--warn)"' : ''}>${ic('clip', 15)}${n ? fmtN(n) : 'Tambah'}</button>`; })()}</td>
     <td><div class="acts"><button class="btn sm" data-act="tlDetail" data-id="${esc(it.id)}" title="Lihat detail agenda">${ic('search', 15)}Detail</button><button class="btn sm" data-act="tlNote" data-id="${esc(it.id)}" title="${esc(it.catatan || 'Belum ada catatan')}">${ic('edit', 15)}Catatan</button>${it.status !== 'Selesai' && it.status !== 'Dibatalkan' ? `<button class="btn sm" data-act="tlDone" data-id="${esc(it.id)}" title="Tandai selesai">${ic('check', 15)}Selesai</button>` : ''}${!(it.eventId && it.eventNama) && it.state !== 'batal' ? `<button class="btn sm icon" data-act="tlMkEvent" data-id="${esc(it.id)}" title="Buat event presensi dari agenda ini" aria-label="Buat event presensi">${ic('calendar', 15)}</button>` : ''}<button class="btn sm icon" data-act="tlEdit" data-id="${esc(it.id)}" title="Edit">${ic('edit', 15)}</button><button class="btn sm icon danger" data-act="tlDel" data-id="${esc(it.id)}" title="Hapus">${ic('trash', 15)}</button></div></td></tr>`).join('')}</tbody></table></div>`;
@@ -3309,6 +3343,7 @@ function tlDetailModal(id) {
       <div class="tl-dl">
         ${row('Aspek', esc(it.aspek || '—'))}
         ${row('PIC', it.pic ? esc(it.pic) : '<span class="muted">—</span>')}
+        ${row('Fasilitator', it.fasilitator ? esc(it.fasilitator) : '<span class="muted">—</span>')}
         ${row('Tenggat', fmtDate(it.tenggat) + (it.diundur ? ` <span class="muted">(diundur dari ${fmtDate(it.tenggatAwal)})</span>` : ''))}
         ${row('Status', tlStatusPill(it) + ' ' + tlTimingNote(it))}
         ${it.tanggalSelesai ? row('Tanggal selesai', fmtDate(it.tanggalSelesai)) : ''}
@@ -3461,6 +3496,7 @@ const PI_HDR = {
   aspek: ['aspek', 'kategori', 'bidang', 'kelompok', 'topik'],
   agenda: ['agenda', 'kegiatan', 'aktivitas', 'tugas', 'pekerjaan'],
   pic: ['pic', 'penanggungjawab', 'pj', 'owner', 'penanggung'],
+  fasilitator: ['fasilitator', 'facilitator', 'pemateri', 'narasumber', 'trainer'],
   status: ['status'],
   catatan: ['catatan', 'keterangan', 'note', 'notes', 'remark'],
   selesai: ['tanggalselesai', 'tglselesai', 'selesai', 'donedate', 'completed']
@@ -3505,7 +3541,7 @@ function piParse() {
     const t = parseTglFlex(tRaw, defY);
     if (!t) { st.errors.push(`Baris ${n}: tenggat “${tRaw || 'kosong'}” tidak dikenali`); continue; }
     if (!/\d{4}|\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2}|^\d{5}/.test(tRaw)) st.noYear++;
-    st.items.push({ tenggat: t, aspek: g('aspek') || 'Lainnya', agenda, pic: g('pic'), status: piStatus(g('status')), catatan: g('catatan'), tanggalSelesai: parseTglFlex(g('selesai'), defY) });
+    st.items.push({ tenggat: t, aspek: g('aspek') || 'Lainnya', agenda, pic: g('pic'), fasilitator: g('fasilitator'), status: piStatus(g('status')), catatan: g('catatan'), tanggalSelesai: parseTglFlex(g('selesai'), defY) });
   }
 }
 function piDraw() {
@@ -3599,13 +3635,14 @@ function tlProgForm(pg) {
   };
 }
 function tlForm(it) {
-  const e = it || { tenggat: S.tl.today, aspek: '', agenda: '', pic: '', status: 'Belum Mulai', tanggalSelesai: '', catatan: '', eventId: '' };
+  const e = it || { tenggat: S.tl.today, aspek: '', agenda: '', pic: '', fasilitator: '', status: 'Belum Mulai', tanggalSelesai: '', catatan: '', eventId: '' };
   const aspeks = [...new Set([...TL_ASPEK, ...S.tl.items.map(x => x.aspek)])];
   openModal(`<div class="modal"><div class="modal-h"><h3>${it ? 'Edit Agenda' : 'Tambah Agenda'}</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div>
   <form id="tlf"><div class="modal-b">
     <div class="field"><label>Agenda *</label><textarea class="input" name="agenda" rows="3" required placeholder="contoh: Sosialisasi sistem Holding">${esc(e.agenda)}</textarea></div>
     <div class="two"><div class="field"><label>Aspek *</label><input class="input" name="aspek" list="tlAspekList" value="${esc(e.aspek)}" required placeholder="Struktur / Strategi / …"><datalist id="tlAspekList">${aspeks.map(a => `<option value="${esc(a)}">`).join('')}</datalist></div>
       <div class="field"><label>PIC</label><input class="input" name="pic" value="${esc(e.pic)}" placeholder="contoh: HR & Pak Hendra"></div></div>
+    <div class="field"><label>Fasilitator</label><input class="input" name="fasilitator" value="${esc(e.fasilitator || '')}" placeholder="opsional, contoh: Bu Sicelia"></div>
     <div class="two"><div class="field"><label>Tenggat * (DD-MM-YYYY)</label>${dateField('tenggat', e.tenggat)}</div>
       <div class="field"><label>Status</label><select class="select" name="status">${TL_STATUS.map(s => `<option ${s === e.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div></div>
     ${it && it.diundur ? `<span class="hint" style="margin-top:-6px">Tenggat awal: <b>${fmtDate(it.tenggatAwal)}</b> (tetap tersimpan untuk laporan).</span>` : ''}
@@ -3632,9 +3669,9 @@ function tlExport() {
   const stText = it => ({ selesai: it.tepatWaktu === true ? 'Selesai tepat waktu' : it.tepatWaktu === false ? 'Selesai melewati tenggat awal' : 'Selesai', terlambat: `Terlambat ${it.telatHari} hari`, hari_ini: 'Jatuh tempo hari ini', segera: `Jatuh tempo H-${it.sisa}`, berjalan: 'Berjalan', batal: 'Dibatalkan' }[it.state]);
   const sm = r.summary, g = (n, l) => l.map(x => [n, x.k, x.total, x.selesai, x.terlambat, x.total ? Math.round(x.selesai / x.total * 100) : 0]);
   const sheets = [
-    { name: 'Agenda', head: ['Tenggat', 'Aspek', 'Agenda', 'PIC', 'Status', 'Keterangan Waktu', 'Tenggat Awal', 'Tanggal Selesai', 'Catatan', 'Event Tertaut', 'Hadir (orang)', 'Jumlah Evidence', 'Evidence (link)'],
-      rows: r.items.map(it => [fmtDmy(it.tenggat), it.aspek, it.agenda, it.pic, it.status, stText(it), fmtDmy(it.tenggatAwal), it.tanggalSelesai ? fmtDmy(it.tanggalSelesai) : '', it.catatan, it.eventNama || '', it.hadir ?? '', (it.lampiran || []).length, (it.lampiran || []).map(x => `${x.name}: ${x.url}`).join('\n')]),
-      widths: [13, 16, 60, 26, 14, 28, 14, 15, 36, 32, 12, 12, 70], money: [] },
+    { name: 'Agenda', head: ['Tenggat', 'Aspek', 'Agenda', 'PIC', 'Fasilitator', 'Status', 'Keterangan Waktu', 'Tenggat Awal', 'Tanggal Selesai', 'Catatan', 'Event Tertaut', 'Hadir (orang)', 'Jumlah Evidence', 'Evidence (link)'],
+      rows: r.items.map(it => [fmtDmy(it.tenggat), it.aspek, it.agenda, it.pic, it.fasilitator || '', it.status, stText(it), fmtDmy(it.tenggatAwal), it.tanggalSelesai ? fmtDmy(it.tanggalSelesai) : '', it.catatan, it.eventNama || '', it.hadir ?? '', (it.lampiran || []).length, (it.lampiran || []).map(x => `${x.name}: ${x.url}`).join('\n')]),
+      widths: [13, 16, 60, 26, 26, 14, 28, 14, 15, 36, 32, 12, 12, 70], money: [] },
     { name: 'Ringkasan', head: ['Kelompok', 'Nama', 'Total Agenda', 'Selesai', 'Terlambat', 'Keterlaksanaan (%)'],
       rows: [['Keseluruhan', r.program.nama, sm.total, sm.selesai, sm.terlambat, sm.pct], ...g('Aspek', r.perAspek), ...g('PIC', r.perPic)],
       widths: [16, 34, 14, 10, 12, 20], money: [] }
@@ -5523,7 +5560,9 @@ const ACTIONS = {
   },
   tlEdit: d => { const it = S.tl.items.find(x => x.id === d.id); if (it) tlForm(it); },
   tlFilter: d => { S.tlF = d.v; renderTimeline(); },
-  tlKpi: d => { S.tlF = d.v; S.tlAspek = ''; S.tlPic = ''; S.tlQ = ''; renderTimeline(); tlScrollTable(); },
+  tlKpi: d => tlKpiModal(d.v),
+  tlKpiTable: d => { closeModal(); S.tlF = d.v; S.tlAspek = ''; S.tlPic = ''; S.tlQ = ''; renderTimeline(); tlScrollTable(); },
+  tlProgPick: d => { S.tlProg = d.id; S.tlF = 'all'; S.tlQ = ''; S.tlAspek = ''; S.tlPic = ''; loadTimeline(); },
   tlRk: d => {
     if (d.t === 'aspek') { S.tlAspek = S.tlAspek === d.v ? '' : d.v; S.tlPic = ''; } else { S.tlPic = S.tlPic === d.v ? '' : d.v; S.tlAspek = ''; }
     S.tlF = 'all'; renderTimeline(); if (S.tlAspek || S.tlPic) tlScrollTable();
