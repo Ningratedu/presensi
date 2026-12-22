@@ -5617,14 +5617,15 @@ const ACTIONS = {
     const th = t.tHead && t.tHead.rows[0], tb = t.tBodies[0];
     if (!th || !tb) return;
     if (!t.dataset.enh) {
-      if (t.querySelector('thead th.no') || t.dataset.nosort != null || th.querySelector('input[type=checkbox]') && false) { t.dataset.enh = 'skip'; return; }
-      const h = document.createElement('th'); h.className = 'no-auto'; h.textContent = 'No'; th.insertBefore(h, th.firstChild);
+      if (t.dataset.nosort != null) { t.dataset.enh = 'skip'; return; }
+      const own = !!t.querySelector('thead th.no');      // tabel yang sudah punya kolom No sendiri: cukup tambah tombol urutkan
+      if (!own) { const h = document.createElement('th'); h.className = 'no-auto'; h.textContent = 'No'; th.insertBefore(h, th.firstChild); }
       Array.from(th.cells).forEach((c, i) => {
         if (i === 0 || c.querySelector('input,button') || !c.textContent.trim()) return;
         c.innerHTML = `<button type="button" class="ts" aria-label="Urutkan ${(c.textContent || '').replace(/"/g, '')}">${c.innerHTML}<i>⇅</i></button>`;
         c.querySelector('.ts').onclick = () => sort(t, i);
       });
-      t.dataset.enh = '1';
+      t.dataset.enh = own ? '2' : '1';
     }
     if (t.dataset.enh !== '1') return;
     const n = th.cells.length;
@@ -5653,7 +5654,7 @@ const ACTIONS = {
     });
     gs.concat(rest).forEach(g => { tb.appendChild(g.main); g.extra.forEach(r => tb.appendChild(r)); });
     let k = +t.dataset.noOffset || 0;
-    gs.forEach(g => { g.main.cells[0].textContent = ++k; });
+    gs.forEach(g => { const nc = g.main.cells[0]; if (nc.classList.contains('no-auto') || nc.classList.contains('no')) nc.textContent = ++k; });
   }
   let busy = false, queued = false;
   const run = () => {
