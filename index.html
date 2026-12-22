@@ -3346,14 +3346,15 @@ function tlDetailModal(id) {
     <div class="modal-b">
       <p style="margin:0 0 14px;white-space:pre-line;font-weight:700;font-size:16px;line-height:1.4">${esc(it.agenda)}</p>
       <div class="tl-dl">
+        ${row('Program', esc(it.programNama || (S.tlProg !== 'all' && S.tl.program.nama) || '—'))}
         ${row('Aspek', esc(it.aspek || '—'))}
         ${row('PIC', it.pic ? esc(it.pic) : '<span class="muted">—</span>')}
         ${row('Fasilitator', it.fasilitator ? esc(it.fasilitator) : '<span class="muted">—</span>')}
         ${row('Tenggat', fmtDate(it.tenggat) + (it.diundur ? ` <span class="muted">(diundur dari ${fmtDate(it.tenggatAwal)})</span>` : ''))}
         ${row('Status', tlStatusPill(it) + ' ' + tlTimingNote(it))}
-        ${it.tanggalSelesai ? row('Tanggal selesai', fmtDate(it.tanggalSelesai)) : ''}
-        ${it.catatan ? row('Catatan', `<span style="white-space:pre-line">${esc(it.catatan)}</span>`) : ''}
-        ${it.eventNama ? row('Event presensi', `${esc(it.eventNama)}<br><span class="muted">${fmtN(it.hadir || 0)} peserta hadir</span>`) : ''}
+        ${row('Tanggal selesai', it.tanggalSelesai ? fmtDate(it.tanggalSelesai) : '<span class="muted">—</span>')}
+        ${row('Catatan', it.catatan ? `<span style="white-space:pre-line">${esc(it.catatan)}</span>` : '<span class="muted">—</span>')}
+        ${row('Event presensi', it.eventNama ? `${esc(it.eventNama)}<br><span class="muted">${fmtN(it.hadir || 0)} peserta hadir</span>` : '<span class="muted">—</span>')}
         ${row('Evidence', att.length ? att.map(x => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info);min-width:0;word-break:break-word">${ic(x.t === 'link' ? 'open' : 'clip', 14)} ${esc(x.name)}</a><span style="display:flex;gap:6px;flex-shrink:0;margin-left:auto">${attAct(x)}</span><button class="btn sm icon danger" data-act="tlDetDel" data-id="${esc(it.id)}" data-fid="${esc(x.id)}" title="Hapus lampiran (kalau salah attach)" aria-label="Hapus lampiran">${ic('trash', 14)}</button></div>`).join('') : '<span class="muted">Belum ada evidence</span>')}
       </div>
       <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px"><b>${ic('users', 16)} Presensi</b><span class="muted" id="tlAttSum" style="font-size:12px"></span></div>
