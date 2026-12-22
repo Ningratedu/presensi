@@ -2845,8 +2845,13 @@ function relTime(ts) {
 
 const KAT_COLOR = { Training: 'var(--s2)', Sosialisasi: 'var(--s5)', Workshop: 'var(--s3)', Meeting: 'var(--s7)', Townhall: 'var(--s8)' };
 const katBadge = k => { const c = KAT_COLOR[k] || 'var(--muted)'; return `<span class="badge" style="color:${c};background:color-mix(in srgb,${c} 14%,transparent);border-color:color-mix(in srgb,${c} 35%,transparent)">${esc(k || 'Lainnya')}</span>`; };
-const STATE_LABEL = { open: 'Berlangsung', upcoming: 'Akan datang', ended: 'Selesai', closed: 'Ditutup' };
+const STATE_LABEL = { open: 'Berlangsung', today: 'Hari ini', upcoming: 'Akan datang', ended: 'Selesai', closed: 'Ditutup' };
 const statePill = s => `<span class="pill ${s}">${STATE_LABEL[s] || s}</span>`;
+// event yang harinya hari ini tapi belum masuk jam mulai (WIB) = "Hari ini", bukan "Berlangsung"
+const evPill = ev => {
+  const now = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour12: false }).slice(0, 5);
+  return ev.state === 'open' && ev.jamMulai && now < ev.jamMulai ? `<span class="pill upcoming">${STATE_LABEL.today}</span>` : statePill(ev.state);
+};
 
 function toast(msg, type = '') {
   const el = document.createElement('div');
@@ -4050,7 +4055,7 @@ function eventTable(list, { compact } = {}) {
       <td class="nm"><b>${esc(ev.nama)}</b><span>${ev.lokasi ? esc(ev.lokasi) : '—'}${ev.pic ? ' · ' + esc(ev.pic) : ''}</span></td>
       <td>${katBadge(ev.kategori)}</td>
       <td><b>${fmtN(ev.unik)}</b>${ev.target ? ` <span class="muted">/ ${fmtN(ev.target)}</span>` : ' <span class="muted">peserta</span>'}${pct != null ? `<div class="minibar"><i style="width:${pct}%"></i></div>` : ''}</td>
-      <td>${statePill(ev.state)}</td>
+      <td>${evPill(ev)}</td>
       <td><div class="acts"><button class="btn sm" data-act="qr" data-id="${esc(ev.id)}" title="QR Code">${ic('qr', 15)}QR</button><button class="btn sm" data-act="detail" data-id="${esc(ev.id)}" title="Rekap">${ic('chart', 15)}Rekap</button><button class="btn sm" data-act="blast" data-id="${esc(ev.id)}" title="Blast Undangan">${ic('mail', 15)}Undangan</button><button class="btn sm" data-act="sendQR" data-id="${esc(ev.id)}" title="Kirim QR Presensi">${ic('send', 15)}Kirim QR</button></div></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
@@ -4084,7 +4089,7 @@ function drawEvTable() {
     const pct = ev.target ? clamp(ev.unik / ev.target * 100, 0, 100) : null;
     return `<tr><td><span class="dt1">${fmtDate(ev.tanggalMulai)}</span><span class="dt2">${ev.tanggalSelesai !== ev.tanggalMulai ? 's/d ' + fmtDate(ev.tanggalSelesai) + ' · ' : ''}${fmtJam(ev.jamMulai, ev.jamSelesai)}</span></td>
       <td class="nm"><b>${esc(ev.nama)}</b><span>${ev.lokasi ? esc(ev.lokasi) : '—'}${ev.pic ? ' · ' + esc(ev.pic) : ''}</span></td><td>${katBadge(ev.kategori)}</td>
-      <td><b>${fmtN(ev.unik)}</b>${ev.target ? ` <span class="muted">/ ${fmtN(ev.target)}</span>` : ' <span class="muted">peserta</span>'}${pct != null ? `<div class="minibar"><i style="width:${pct}%"></i></div>` : ''}</td><td>${statePill(ev.state)}</td>
+      <td><b>${fmtN(ev.unik)}</b>${ev.target ? ` <span class="muted">/ ${fmtN(ev.target)}</span>` : ' <span class="muted">peserta</span>'}${pct != null ? `<div class="minibar"><i style="width:${pct}%"></i></div>` : ''}</td><td>${evPill(ev)}</td>
       <td><div class="acts">
         <button class="btn sm" data-act="qr" data-id="${esc(ev.id)}">${ic('qr', 15)}QR</button>
         <button class="btn sm" data-act="blast" data-id="${esc(ev.id)}" title="Blast Undangan">${ic('mail', 15)}Undangan</button><button class="btn sm" data-act="sendQR" data-id="${esc(ev.id)}" title="Kirim QR Presensi">${ic('send', 15)}Kirim QR</button>
@@ -4364,7 +4369,7 @@ async function loadDetail(id) {
   const opened = ev.status === 'Aktif';
   $('#view').innerHTML = `
   <div class="page-head"><div style="min-width:0"><button class="btn sm" data-act="nav" data-v="events" style="margin-bottom:10px">${ic('back', 15)}Semua event</button>
-    <h1>${esc(ev.nama)}</h1><p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${katBadge(ev.kategori)}${statePill(ev.state)}<span>${fmtRange(ev.tanggalMulai, ev.tanggalSelesai)}${ev.jamMulai ? ' · ' + fmtJam(ev.jamMulai, ev.jamSelesai) : ''}${ev.lokasi ? ' · ' + esc(ev.lokasi) : ''}</span></p></div>
+    <h1>${esc(ev.nama)}</h1><p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${katBadge(ev.kategori)}${evPill(ev)}<span>${fmtRange(ev.tanggalMulai, ev.tanggalSelesai)}${ev.jamMulai ? ' · ' + fmtJam(ev.jamMulai, ev.jamSelesai) : ''}${ev.lokasi ? ' · ' + esc(ev.lokasi) : ''}</span></p></div>
     <div class="head-actions"><button class="btn" data-act="qr" data-id="${esc(ev.id)}">${ic('qr', 16)}QR</button>
       <button class="btn" data-act="blast" data-id="${esc(ev.id)}">${ic('mail', 16)}Blast Undangan</button>
       <button class="btn" data-act="sendQR" data-id="${esc(ev.id)}">${ic('send', 16)}Kirim QR</button>
@@ -5200,7 +5205,7 @@ const evList = list => list.length ? list.map(ev => {
   const pct = ev.target ? Math.min(100, Math.round(ev.unik / ev.target * 100)) : null;
   return `<div class="pop-ev"><div class="grow"><b>${esc(ev.nama)}</b><span class="muted">${fmtRange(ev.tanggalMulai, ev.tanggalSelesai)}${ev.jamMulai ? ' · ' + fmtJam(ev.jamMulai, ev.jamSelesai) : ''}${ev.lokasi ? ' · ' + esc(ev.lokasi) : ''}</span>
     ${pct != null ? `<div class="pop-bar" title="${pct}% dari target"><i style="width:${pct}%"></i></div>` : ''}</div>
-    <div style="text-align:right;white-space:nowrap"><b>${fmtN(ev.count)}${ev.target ? ' / ' + fmtN(ev.target) : ''}</b><span class="muted">presensi</span></div>${statePill(ev.state)}
+    <div style="text-align:right;white-space:nowrap"><b>${fmtN(ev.count)}${ev.target ? ' / ' + fmtN(ev.target) : ''}</b><span class="muted">presensi</span></div>${evPill(ev)}
     <button class="btn sm" data-act="popGo" data-id="${esc(ev.id)}">Rekap</button></div>`;
 }).join('') : `<div class="empty">Tidak ada event</div>`;
 const popModal = (title, body, wide) => openModal(`<div class="modal" style="max-width:${wide || 760}px"><div class="modal-h"><h3>${esc(title)}</h3><button class="btn icon sm" data-act="closeModal" aria-label="Tutup">${ic('x', 16)}</button></div><div class="modal-b" id="popBody">${body}</div><div class="modal-f"><button type="button" class="btn" data-act="closeModal">Tutup</button></div></div>`);
@@ -5358,7 +5363,7 @@ function reportPopup(key, d) {
     const l = evs.slice().sort((a, b) => b.tanggalMulai.localeCompare(a.tanggalMulai));
     return sumBox([['Keterlaksanaan', c.lakPct == null ? '—' : c.lakPct + '%'], ['Terlaksana', fmtN(c.jalan)], ['Dijadwalkan (jatuh jadwal)', fmtN(c.rencana)], ['Total presensi', fmtN(c.presensi)], ['Periode sebelumnya', p.lakPct == null ? '—' : p.lakPct + '%']])
       + popTitle('Event per kategori') + hbars(group(l, e => e.kategori))
-      + popTitle('Daftar event') + rowsTable(l, [['Event', nm], ['Hadir / Target', e => `<b>${fmtN(e.unik)}</b>${e.target ? ' / ' + fmtN(e.target) : ' <span class="muted">(tanpa target)</span>'}`], ['Terlaksana', e => e.count > 0 ? 'Ya' : e.selesai ? 'Tidak' : 'Belum ada presensi'], ['Status', e => statePill(e.state)], ['', go]])
+      + popTitle('Daftar event') + rowsTable(l, [['Event', nm], ['Hadir / Target', e => `<b>${fmtN(e.unik)}</b>${e.target ? ' / ' + fmtN(e.target) : ' <span class="muted">(tanpa target)</span>'}`], ['Terlaksana', e => e.count > 0 ? 'Ya' : e.selesai ? 'Tidak' : 'Belum ada presensi'], ['Status', e => evPill({ ...e, jamMulai: (findEv(e.id) || {}).jamMulai })], ['', go]])
       + note('Terlaksana = ada minimal 1 presensi. Pembaginya event yang sudah selesai atau sudah ada presensinya, jadi event yang masih berjalan tanpa presensi belum dihitung.');
   }
   if (key === 'rHadir') {
