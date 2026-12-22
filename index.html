@@ -381,6 +381,19 @@ details.dt summary{cursor:pointer}
   .topbar,.content{padding-left:14px;padding-right:14px}
 }
 @media (max-width:560px){.kpis,.kpis.k5{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}.kpi .val{font-size:23px}}
+/* HP: halaman Event Khusus & header halaman, teks tidak terpotong */
+@media (max-width:560px){
+  .page-head>div,.hero-sub .page-head>div{min-width:0;max-width:100%;width:100%}
+  .page-head p{overflow-wrap:anywhere;line-height:1.45}
+  #tlProg{min-width:0!important;width:100%!important;max-width:100%!important;font-size:15px!important;text-overflow:ellipsis}
+  .head-actions{width:100%}.head-actions .btn{flex:1 1 calc(50% - 5px);justify-content:center;padding-left:10px;padding-right:10px}
+  .head-actions .btn.primary{flex-basis:100%}
+  .tabs{max-width:100%;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs button{white-space:nowrap;flex:none}
+  .toolbar>.select,.toolbar>.input{max-width:none!important;flex:1 1 100%;min-width:0}
+  .kpi .lab,.kpi .s,.kpi .s span{overflow-wrap:anywhere}
+  .card-h{flex-wrap:wrap;gap:6px}
+  .modal{max-width:calc(100vw - 20px)!important}
+}
 .startbox{text-align:center;padding:26px 18px}.startbox h2{margin:0 0 6px;font-size:19px}.startbox p{margin:0 0 16px}
 .agree{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer;line-height:1.4}.agree input{width:20px;height:20px;margin-top:1px;accent-color:var(--primary);flex:none}
 .modal-h h3{display:flex;align-items:center;gap:8px}
